@@ -30,7 +30,7 @@ export class Ball {
         body.linearFactor = new Vec3(1, 0, 1);
         body.angularFactor = Vec3.ZERO;
         body.allowSleep = false;
-        body.linearDamping = 0.56;
+        body.linearDamping = role === 'cue' ? .42 : .56;
         body.angularDamping = 0.8;
         this.collider = node.addComponent(SphereCollider);
         this.collider.sharedMaterial = material;

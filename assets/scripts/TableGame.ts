@@ -1,7 +1,10 @@
 import { _decorator, Camera, Component, game, Game, profiler, Vec2, Vec3 } from 'cc';
 import { PhysicsTable, Ball } from './gameplay/PhysicsTable';
 import { ShotController } from './gameplay/ShotController';
-import { STEP } from './gameplay/TableGeometry';
+import { GameManager } from './core/GameManager';
+import { WaveManager } from './gameplay/WaveManager';
+import { Panels } from './ui/Panels';
+import { Feedback } from './ui/Feedback';
 import { predict } from './gameplay/AimPredictor';
 import { Hud } from './ui/Hud';
 import { TableArt } from './ui/TableArt';
@@ -17,14 +20,10 @@ export class TableGame extends Component {
     private hud!: Hud;
     private ready = false;
     private hidden = false;
-    private paused = false;
-    private moving = false;
-    private elapsed = 0;
-    private quiet = 0;
     private clock = 0;
-    private hp = 5;
-    private xp = 0;
-    private shotId = 0;
+    private session!: GameManager;
+    private panels!: Panels;
+    private feedback!: Feedback;
 
     onLoad() {
         const scene = this.node.scene;
@@ -32,21 +31,20 @@ export class TableGame extends Component {
         this.table = new PhysicsTable(scene.children);
         this.hud = new Hud(scene, camera);
         this.art = new TableArt(this.node);
-        this.shot = new ShotController(camera, () => this.ready && !this.moving && !this.paused && !this.hidden,
-            impulse => this.fire(impulse), p => this.action(p));
+        this.shot = new ShotController(camera, () => this.ready && !this.hidden && this.session.canAim,
+            impulse => this.session.fire(impulse), p => this.action(p));
     }
 
     async start() {
         profiler.hideStats();
         await this.art.init();
         if (!this.isValid) return;
-        for (const [i, name] of ['Cue', 'Yellow', 'Blue', 'Red', 'Violet', 'Orange', 'Black8'].entries()) {
-            const node = this.node.scene.getChildByName(name)!;
-            const ball = this.table.create(node, i ? 'enemy' : 'cue');
-            if (!i) this.cue = ball;
-            this.table.spawn(ball, i === 6 ? 8 : i, node.position, 10);
-            this.art.show(ball);
-        }
+        this.hud.mount(this.art.atlas);
+        const pool = new WaveManager(this.table, this.art, this.node);
+        this.cue = pool.cue;
+        this.session = new GameManager(this.table, pool);
+        this.panels = new Panels(this.hud, this.art.detail);
+        this.feedback = new Feedback(this.hud);
         this.ready = true;
         console.log('RageBreak ready', this.table.active.length, this.table.geometry.holes.length);
     }
@@ -65,6 +63,8 @@ export class TableGame extends Component {
 
     onDestroy() {
         this.table.dispose();
+        this.panels?.dispose();
+        this.hud.dispose();
         this.art.dispose();
     }
 
@@ -77,51 +77,36 @@ export class TableGame extends Component {
     private show() { this.hidden = false; }
 
     private action(point: Vec2) {
-        if (this.hud.isPause(this.hud.local(point))) {
-            this.paused = !this.paused;
-            return true;
-        }
-        return false;
+        if (!this.ready || this.hidden) return true;
+        const previous = this.session.battle;
+        const consumed = this.panels.tap(point, this.session);
+        if (previous !== this.session.battle) this.art.reset();
+        return consumed;
     }
-
-    private fire(impulse: Vec3) {
-        this.cue.body.applyImpulse(impulse);
-        this.shotId++;
-        this.moving = true;
-        this.elapsed = this.quiet = 0;
-    }
-
-    private after = () => {
-        this.elapsed += STEP;
-        const foul = !!this.cue.pocket;
-        for (const ball of this.table.active.slice()) {
-            if (ball === this.cue || !ball.pocket) continue;
-            this.xp += ball.number === 8 ? 6 : 2;
-            this.table.remove(ball);
-        }
-        if (foul) {
-            this.hp--;
-            this.table.respawn(this.cue);
-        }
-        this.quiet = this.cue.velocity.length() < .2 ? this.quiet + STEP : 0;
-        if (this.elapsed + 1e-8 >= 4 || this.quiet + 1e-8 >= .2 || foul) {
-            for (const ball of this.table.active) ball.body.clearState();
-            this.moving = false;
-        }
-        return this.moving;
-    };
 
     update(dt: number) {
         if (!this.ready || this.hidden) return;
         if (this.hud.resize()) this.shot.reset();
+        const session = this.session;
         this.clock += dt;
-        if (!this.paused && this.moving) this.table.advance(this.shot.simulationTime(dt), () => {}, this.after);
-        if (!this.moving && !this.paused) {
+        session.update(dt, this.shot.simulationTime(dt));
+        const battle = session.battle;
+        if (session.phase !== 'play') this.shot.reset();
+        if (session.canAim) {
             const path = this.shot.power ? predict(this.table.geometry, this.cue.position, this.shot.direction,
                 this.table.active.filter(b => b !== this.cue).map(b => b.position)) : [];
             this.hud.guide(path, this.cue, this.clock);
         } else this.hud.clearAim();
-        this.hud.status(this.hp, 1, 1, this.xp, 0, this.paused ? '已暂停' : '向后拖动，松手击球', this.shot.power);
-        this.art.update(dt, this.cue, this.shot, this.moving);
+        const tip = !battle.shotId && session.phase === 'play' ? '向后拖动，松手击球' : '';
+        this.hud.status(battle.hp, session.wave + 1, battle.level, battle.xp, battle.combo, tip,
+            this.shot.power, session.pool.count, battle.skills.levels);
+        for (const event of battle.events) {
+            if (event.kind === 'hit' || event.kind === 'hurt') this.art.flash(event.target);
+            if (event.kind === 'sink') this.art.sink(event.point, event.number);
+        }
+        const visualDt = session.phase === 'pause' ? 0 : dt;
+        this.feedback.draw(visualDt, session, this.table.active);
+        this.art.update(visualDt, this.cue, this.shot, battle.moving);
+        this.panels.draw(session);
     }
 }

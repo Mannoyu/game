@@ -1,4 +1,4 @@
-import { Camera, Canvas, Color, Graphics, Label, Layers, Node, screen, UITransform, Vec2, Vec3, view } from 'cc';
+import { Camera, Canvas, Color, Graphics, Label, Layers, Node, screen, Rect, Sprite, SpriteFrame, Texture2D, UITransform, Vec2, Vec3, view } from 'cc';
 import { AimSegment } from '../gameplay/AimPredictor';
 import { Ball } from '../gameplay/PhysicsTable';
 
@@ -49,7 +49,12 @@ export class Hud {
     readonly effects: Graphics;
     private readonly header: Graphics;
     private readonly aim: Graphics;
-    private readonly wave: Label;
+    private wave!: Sprite;
+    private counter: Sprite[] = [];
+    private badges: Sprite[] = [];
+    private frames = new Map<string, SpriteFrame>();
+    private trim!: Sprite;
+    private atlas!: Texture2D;
     private readonly level: Label;
     private readonly hint: Label;
     private readonly combo: Label;
@@ -77,11 +82,46 @@ export class Hud {
         this.aim = layer(this.root, 'Aim').addComponent(Graphics);
         this.effects = layer(this.root, 'Effects').addComponent(Graphics);
         this.header = layer(this.root, 'Status').addComponent(Graphics);
-        this.wave = label(this.root, 'Wave', 35);
-        this.level = label(this.root, 'Level', 21, '#ffdc8f');
+        this.level = label(this.root, 'Level', 19, '#ffdc8f');
         this.hint = label(this.root, 'Guide', 25);
         this.combo = label(this.root, 'Combo', 32, '#ffd17b');
+        this.hint.enableOutline = true;
+        this.hint.outlineColor = color('#05251e');
+        this.hint.outlineWidth = 2;
         this.resize();
+    }
+
+    mount(texture: Texture2D) {
+        this.atlas = texture;
+        this.trim = this.sprite(this.root, 'Crest', 0, 0, 1440, 260);
+        this.wave = this.sprite(this.root, 'Wave', 985, 260, 240, 120);
+        for (let i = 0; i < 2; i++) this.counter.push(this.sprite(this.root, 'Count', 7, 536, 90, 110));
+        for (let i = 0; i < 4; i++) this.badges.push(this.sprite(this.root, 'Skill', 240 * i, 275, 240, 240));
+        this.header.node.setSiblingIndex(-1);
+        this.level.node.setSiblingIndex(-1);
+    }
+
+    private frame(x: number, y: number, w: number, h: number) {
+        const key = [x,y,w,h].join('-');
+        if (!this.frames.has(key)) {
+            const frame = new SpriteFrame();
+            frame.texture = this.atlas;
+            frame.rect = new Rect(x * .75, y * .75, w * .75, h * .75);
+            this.frames.set(key, frame);
+        }
+        return this.frames.get(key)!;
+    }
+
+    sprite(parent: Node, name: string, x: number, y: number, w: number, h: number) {
+        const sprite = layer(parent, name).addComponent(Sprite);
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.spriteFrame = this.frame(x,y,w,h);
+        sprite.node.getComponent(UITransform)!.setContentSize(w / 2, h / 2);
+        return sprite;
+    }
+
+    dispose() {
+        for (const frame of this.frames.values()) frame.destroy();
     }
 
     resize() {
@@ -93,9 +133,9 @@ export class Hud {
         this.height = visible.height / unit;
         this.scale = this.height / height;
         this.root.setScale(unit, unit, unit);
-        this.camera.node.setRotationFromEuler(-70, 0, 0);
-        this.camera.node.setPosition(0, 30, 30 * Math.tan(Math.PI / 9) - .11);
-        this.camera.orthoHeight = Math.max(this.height * 7.78 / 720, this.height * 13.05 / (this.height - 242));
+        this.camera.node.setRotationFromEuler(-62, 0, 0);
+        this.camera.node.setPosition(0, 30, 30 * Math.tan(28 * Math.PI / 180) + .2);
+        this.camera.orthoHeight = Math.max(this.height * 8.04 / 720, this.height * 12.5 / (this.height - 292));
         this.last = '';
         return true;
     }
@@ -112,57 +152,57 @@ export class Hud {
 
     get unit() { return this.height / (2 * this.camera.orthoHeight); }
 
-    status(hp: number, wave: number, level: number, xp: number, combo: number, hint: string, power: number) {
-        const top = Math.min(this.height / 2 - 62, this.unit * 12.6 + 79);
+    get top() { return Math.min(this.height / 2 - 70, this.unit * 12.5 + 83); }
+
+    status(hp: number, wave: number, level: number, xp: number, combo: number, hint: string, power: number,
+        remaining = 6, levels = [0,0,0,0]) {
+        const top = this.top;
         const bottom = -top;
-        const info = [hp, wave, level, xp, combo, hint, Math.round(power * 100)].join('/');
+        const info = [hp, wave, level, xp, combo, hint, Math.round(power * 100), remaining, ...levels].join('/');
         if (info === this.last) return;
         this.last = info;
         const g = this.header;
         g.clear();
-        this.wave.node.setPosition(0, top + 5);
-        this.wave.string = '第 ' + wave + ' / 5 波';
-        this.level.node.setPosition(190, top + 16);
-        this.level.string = 'LV.' + level + '   ' + xp + '/15';
-        this.hint.node.setPosition(0, bottom);
-        this.hint.string = power ? '力度   ' + Math.round(power * 100) + '%' : hint;
-        this.combo.node.setPosition(0, bottom);
-        this.combo.string = combo && !hint && !power ? combo + '  连击' : '';
+        this.trim.node.setPosition(0, top);
+        this.wave.spriteFrame = this.frame(985, 260 + 124 * (wave - 1), 240, 120);
+        this.wave.node.setPosition(0, top - 14);
+        this.level.node.setPosition(-217, top - 21);
+        this.level.string = 'Lv.' + level;
+        this.counter.forEach((sprite, i) => {
+            const digit = i ? remaining % 10 : Math.floor(remaining / 10);
+            sprite.spriteFrame = this.frame(7 + 90 * digit, 536, 90, 110);
+            sprite.node.setPosition(188 + i * 22, top - 1);
+        });
         for (let i = 0; i < 5; i++) {
-            this.heart(-310 + i * 42, top, i < hp);
-            rect(g, (i - 2) * 28, top - 27, 22, 5, 2, i < wave ? '#ffcd70' : '#3c5458');
+            const x = -226 + i * 26.3;
+            rect(g,x,top + 9,23,13,2,i < hp ? '#bc3336' : '#46252a');
+            if (i < hp) rect(g,x,top + 12,23,6,2,'#ff7062');
         }
-        rect(g, 190, top - 11, 132, 11, 5, '#07171f');
-        if (xp) rect(g, 124 + xp * 4.4, top - 11, xp * 8.8, 9, 4, '#64f5b5');
-        disc(g, 310, top, 32, '#315059');
-        disc(g, 310, top + 1, 30, '#19333b');
-        for (const sign of [-1, 1]) {
-            rect(g, 310 + sign * 8, top + 1, 8, 26, 3, '#ffeec5');
-            if (hint || power) rect(g, sign * 224, bottom, 105, 2, 1, '#ba9762');
+        if (xp > 0) rect(g,-186 + 40 * xp / 15,top - 21.5,80 * xp / 15,5,2,'#5bebc5');
+        this.badges.forEach((badge, i) => {
+            const x = (i - 1.5) * 128;
+            badge.node.setPosition(x,bottom + 6);
+            badge.color = color(levels[i] ? '#ffffff' : '#9caaaf');
+            for (let j = -1; j <= 1; j++) disc(g,x + j * 15,bottom - 51,4,j + 1 < levels[i] ? '#ffda77' : '#49605e');
+        });
+        for (const sign of [-1,1]) {
+            rect(g,sign * 294,bottom + 6,74,2,1,'#967546');
+            disc(g,sign * 256,bottom + 6,4,'#e9be7c');
         }
+        this.hint.node.setPosition(0,-this.unit * 9.13);
+        this.hint.string = power ? Math.round(power * 100) + '%' : hint;
+        this.combo.node.setPosition(0,this.unit * 8.8);
+        this.combo.fontSize = combo >= 5 ? 44 : 32;
+        this.combo.lineHeight = combo >= 5 ? 54 : 42;
+        this.combo.string = combo > 1 && !hint && !power ? combo + '  连击' : '';
         if (power) {
-            rect(g, 0, bottom - 34, 450, 12, 6, '#34474c');
-            rect(g, 225 * (power - 1), bottom - 34, 450 * power, 12, 6, power > .88 ? '#ffc75b' : '#6dfac2');
+            this.hint.node.setPosition(0,-this.unit * 8.75);
+            rect(g,0,-this.unit * 9.4,300,10,5,'#062824');
+            rect(g,150 * (power - 1),-this.unit * 9.4,300 * power,9,4,power > .88 ? '#ffc75b' : '#6dfac2');
         }
     }
 
-    isPause(point: Vec2) {
-        const top = Math.min(this.height / 2 - 62, this.unit * 12.6 + 79);
-        return Math.hypot(point.x - 310, point.y - top) <= 44;
-    }
-
-    private heart(x: number, y: number, full: boolean) {
-        const g = this.header;
-        for (const offset of [-3, 0]) {
-            const cy = y + offset;
-            g.fillColor = color(!full ? '#3a5157' : offset ? '#a52937' : '#ff545c');
-            g.moveTo(x, cy - 16);
-            g.bezierCurveTo(x - 39, cy + 10, x - 10, cy + 24, x, cy + 10);
-            g.bezierCurveTo(x + 10, cy + 24, x + 39, cy + 10, x, cy - 16);
-            g.fill();
-        }
-        if (full) disc(g, x - 10, y + 9, 3.5, '#ffd6be');
-    }
+    isPause(point: Vec2) { return Math.hypot(point.x - 295, point.y - this.top) <= 46; }
 
     guide(path: AimSegment[], cue: Ball, time: number) {
         const g = this.aim;
