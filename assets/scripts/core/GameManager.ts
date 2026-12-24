@@ -1,10 +1,12 @@
 import { Vec3 } from 'cc';
-import { waves } from '../../config/Rules';
+import { rage, waves } from '../../config/Rules';
 import { Battle } from '../combat/Battle';
 import { PhysicsTable } from '../gameplay/PhysicsTable';
 import { WaveManager } from '../gameplay/WaveManager';
 
-export type Phase = 'play' | 'pause' | 'choice' | 'win' | 'loss';
+export type Phase = 'play' | 'pause' | 'shop' | 'win' | 'loss';
+
+export type ShopAction = 'skill' | 'buy' | 'next';
 
 export class GameManager {
     phase: Phase = 'play';
@@ -40,31 +42,43 @@ export class GameManager {
         this.battle.fire(impulse);
     }
 
-    openSkills() {
-        if (this.phase !== 'play' || this.lock || !this.battle.skills.offer()) return;
-        this.phase = 'choice';
-        this.lock = .18;
+    shop(action: ShopAction, id: number) {
+        if (this.lock || this.phase !== 'shop') return;
+        const skills = this.battle.skills;
+        if (action === 'skill') {
+            if (!skills.choose(id)) return;
+            skills.offer();
+        } else if (action === 'buy') {
+            if (!this.battle.buy(id)) return;
+        } else {
+            if (skills.pending || this.wave >= waves.length - 1) return;
+            this.pool.spawn(++this.wave);
+            this.phase = 'play';
+        }
+        this.lock = .2;
     }
 
     action(id: number) {
-        if (this.lock) return;
-        if (this.phase === 'choice') {
-            if (id !== -1 && !this.battle.skills.choose(id)) return;
-            this.phase = 'play';
-        } else if (this.phase === 'play') this.phase = 'pause';
+        if (this.lock || this.phase === 'shop') return;
+        if (this.phase === 'play') this.phase = 'pause';
         else if (this.phase === 'pause' && id === 0) this.phase = 'play';
         else this.restart();
         this.lock = .18;
     }
 
-    update(realTime: number, simulationTime: number) {
+    update(realTime: number, aiming: boolean) {
         this.lock = Math.max(0, this.lock - realTime);
         if (this.phase !== 'play') return;
         const battle = this.battle;
         const firstEvent = battle.events.length;
-        const slow = Math.min(this.impact, realTime);
-        this.impact -= slow;
-        this.table.advance(Math.max(simulationTime - .78 * slow, simulationTime * .22), battle.before, battle.after);
+        // Consume real seconds once per frame, independent of drag, cancel and release.
+        const burst = this.pool.count ? Math.min(realTime, battle.rageLeft) : 0;
+        battle.rageLeft -= burst;
+        const rate = aiming || !battle.moving ? rage.aimRate : rage.flightRate;
+        const impact = Math.min(this.impact, realTime - burst);
+        this.impact = Math.max(0, this.impact - realTime);
+        const simulationTime = realTime - burst * (1 - rate) - impact * .78;
+        this.table.advance(simulationTime, battle.before, battle.after);
         for (let i = firstEvent; i < battle.events.length; i++) {
             const kind = battle.events[i].kind;
             if (kind === 'kill' || kind === 'sink') this.impact = .065;
@@ -74,8 +88,9 @@ export class GameManager {
             if (this.wave === waves.length - 1) this.phase = 'win';
             else {
                 battle.skills.grant();
-                battle.hp = Math.min(5, battle.hp + 1);
-                this.pool.spawn(++this.wave);
+                battle.skills.offer();
+                this.impact = 0;
+                this.phase = 'shop';
             }
         }
         if (this.phase !== 'play') this.lock = .28;

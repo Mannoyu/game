@@ -1,20 +1,16 @@
 import { Camera, EventTouch, geometry, input, Input, screen, Vec2, Vec3 } from 'cc';
 
 const STROKE = .055;
-const FOCUS = 3;
-const SLOW_RATE = .15;
 
 export class ShotController {
     finger: number | null = null;
     readonly direction = new Vec3();
     power = 0;
-    private duration = 0;
     private stroke = 0;
     contact = false;
 
     get striking() { return this.stroke > 0; }
     get drawPower() { return this.striking ? this.power * (1 - (1 - this.stroke / STROKE) ** 2) : this.power; }
-    get focus() { return this.finger === null ? 0 : Math.max(0, FOCUS - this.duration); }
     private readonly origin = new Vec2();
     private readonly anchor = new Vec3();
     private readonly pull = new Vec2();
@@ -36,13 +32,6 @@ export class ShotController {
         input.off(Input.EventType.TOUCH_END, this.release, this);
         input.off(Input.EventType.TOUCH_CANCEL, this.cancelTouch, this);
         this.reset();
-    }
-
-    simulationTime(dt: number) {
-        if (this.finger === null) return dt;
-        const slow = Math.min(dt, this.focus);
-        this.duration += dt;
-        return dt - slow * (1 - SLOW_RATE);
     }
 
     // Commit the impulse on the frame where the tip reaches the ball.
@@ -67,7 +56,6 @@ export class ShotController {
         if (this.striking || this.finger !== null || this.ui(e.getLocation()) || !this.canAim()) return;
         this.finger = e.getID();
         this.origin.set(e.getLocation());
-        this.duration = 0;
     }
 
     private drag(e: EventTouch) {
@@ -80,6 +68,7 @@ export class ShotController {
             return;
         }
         if (!this.power) {
+            if (!this.canAim()) return;
             this.claim();
             this.camera.worldToScreen(this.cue(), this.anchor);
         }
@@ -109,7 +98,7 @@ export class ShotController {
 
     reset() {
         this.finger = null;
-        this.power = this.duration = this.stroke = 0;
+        this.power = this.stroke = 0;
         this.contact = false;
     }
 }

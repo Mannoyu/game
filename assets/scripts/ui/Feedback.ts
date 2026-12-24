@@ -65,6 +65,13 @@ export class Feedback {
         }
         battle.events.length = 0;
         const cue = game.pool.cue;
+        if (battle.raging && game.phase === 'play') {
+            const p = hud.project(cue.position, this.point);
+            const radius = hud.diameter(p.z) * .5;
+            const pulse = Math.sin(battle.rageLeft * 8);
+            disc(g,p.x,p.y,radius + 10 + pulse * 3,'#ffbd473b',12);
+            disc(g,p.x,p.y,radius + 6 + pulse * 3,'#ffe599',2.5);
+        }
         if (battle.moving && cue.velocity.length() > 3) {
             const p = this.trail.length < 12 ? new Vec3() : this.trail.shift()!;
             this.trail.push(p.set(cue.position));
@@ -72,7 +79,8 @@ export class Feedback {
         for (let i = 1; i < this.trail.length - 1; i++) {
             const p = hud.project(this.trail[i],this.point);
             if (!hud.visible(p)) continue;
-            disc(g,p.x,p.y,i * (battle.combo >= 2 ? 1.25 : .8),battle.combo >= 2 ? '#ffc2547f' : '#c7ffe555');
+            const bright = battle.raging || battle.combo >= 2;
+            disc(g,p.x,p.y,i * (bright ? 1.25 : .8),bright ? '#ffc2547f' : '#c7ffe555');
         }
         for (const ball of active) {
             if (ball.role !== 'enemy') continue;

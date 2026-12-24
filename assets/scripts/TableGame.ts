@@ -1,4 +1,4 @@
-import { _decorator, Camera, Component, game, Game, profiler, Vec2, Vec3 } from 'cc';
+import { _decorator, Camera, Component, director, Director, game, Game, profiler, sys, Vec2 } from 'cc';
 import { PhysicsTable, Ball } from './gameplay/PhysicsTable';
 import { ShotController } from './gameplay/ShotController';
 import { GameManager } from './core/GameManager';
@@ -42,7 +42,12 @@ export class TableGame extends Component {
 
     async start() {
         profiler.hideStats();
-        await this.art.init();
+        try {
+            await this.art.init();
+        } catch (error) {
+            this.notifyPage('error');
+            throw error;
+        }
         if (!this.isValid) return;
         this.hud.mount(this.art.atlas);
         const pool = new WaveManager(this.table, this.art, this.node);
@@ -53,7 +58,14 @@ export class TableGame extends Component {
         this.panels = new Panels(this.hud, this.art);
         this.feedback = new Feedback(this.hud);
         this.ready = true;
+        director.once(Director.EVENT_AFTER_DRAW, () => this.notifyPage('ready'));
         console.log('RageBreak ready', this.table.active.length, this.table.geometry.holes.length);
+    }
+
+    private notifyPage(state: 'ready' | 'error') {
+        if (sys.isBrowser && window.parent !== window) {
+            window.parent.postMessage('ragebreak:' + state, window.origin);
+        }
     }
 
     onEnable() {
@@ -104,10 +116,17 @@ export class TableGame extends Component {
     update(dt: number) {
         if (!this.ready || this.hidden) return;
         if (this.hud.resize()) this.shot.reset();
+
         const session = this.session;
         this.clock += dt;
-        session.update(dt, this.shot.simulationTime(dt));
+        const previousPhase = session.phase;
+        session.update(dt, this.shot.finger !== null);
         const battle = session.battle;
+        if (session.phase === previousPhase && (session.phase === 'shop' || session.phase === 'pause')) {
+            this.shot.reset();
+            this.panels.draw(session);
+            return;
+        }
         if (session.phase !== 'play') this.shot.reset();
         else this.shot.updateStroke(dt);
         const locked = this.shot.finger !== null || this.shot.striking || this.shot.contact || session.phase !== 'play';
@@ -122,9 +141,8 @@ export class TableGame extends Component {
             if (event.kind === 'hit' || event.kind === 'hurt') this.art.flash(event.target);
             if (event.kind === 'sink') this.art.sink(event.point, event.number);
         }
-        const visualDt = session.phase === 'pause' || session.phase === 'choice' ? 0 : dt;
-        this.feedback.draw(visualDt, session, this.table.active);
-        this.art.update(visualDt, this.cue, this.shot, this.rig.camera);
+        this.feedback.draw(dt, session, this.table.active);
+        this.art.update(dt, this.cue, this.shot, this.rig.camera);
         this.panels.draw(session);
     }
 }

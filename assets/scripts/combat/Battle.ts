@@ -1,5 +1,5 @@
 import { Vec3 } from 'cc';
-import { stats } from '../../config/Rules';
+import { goods, rage, stats } from '../../config/Rules';
 import { Ball, Contact, PhysicsTable } from '../gameplay/PhysicsTable';
 import { distance, STEP } from '../gameplay/TableGeometry';
 import { WaveManager } from '../gameplay/WaveManager';
@@ -29,6 +29,10 @@ export class Battle {
     best = 0;
     killed = 0;
     pocketed = 0;
+    coins = 0;
+    powerLevel = 0;
+    charge = 0;
+    rageLeft = 0;
     moving = false;
     private invincible = 0;
     private elapsed = 0;
@@ -47,7 +51,33 @@ export class Battle {
             source, target: ball.id, point: (ball.pocket || ball.position).clone(), value, number: ball.number });
     }
 
-    get canRetake() { return this.rally && this.pool.count > 0; }
+    get raging() { return this.rageLeft > 0; }
+    get canRetake() { return this.moving && (this.rally || this.raging) && this.pool.count > 0; }
+
+    private gainCharge(amount: number) {
+        if (this.raging) return;
+        this.charge += amount;
+        if (this.charge >= rage.max) {
+            this.charge = 0;
+            this.rageLeft = rage.duration;
+        }
+    }
+
+    canBuy(index: number) {
+        if (!goods[index] || this.coins < goods[index].price) return false;
+        if (index === 0) return this.hp < 5;
+        if (index === 1) return this.powerLevel < 3;
+        return !this.raging;
+    }
+
+    buy(index: number) {
+        if (!this.canBuy(index)) return false;
+        this.coins -= goods[index].price;
+        if (index === 0) this.hp++;
+        else if (index === 1) this.powerLevel++;
+        else this.gainCharge(25);
+        return true;
+    }
 
     retake() {
         if (this.canRetake) this.stop();
@@ -102,7 +132,7 @@ export class Battle {
 
     private attack(ball: Ball) {
         const cue = this.pool.cue;
-        if (ball.flying || ball.velocity.length() >= 2 || cue.velocity.length() >= 2 ||
+        if (ball.flying || ball.velocity.length() >= 2 || cue.velocity.length() >= 6 ||
             distance(ball.position, cue.position) >= 1.5 || cue.pocket) {
             ball.warning = 0;
             return;
@@ -145,12 +175,14 @@ export class Battle {
         if (!scale) return;
         const source = forward >= reverse ? a : b;
         const target = source === a ? b : a;
-        const damage = Math.round(10 * Math.min(2, Math.max(.25, speed / 12)) * scale);
+        const base = 10 * Math.min(2, Math.max(.25, speed / 12));
+        const damage = Math.round(base * scale * (1 + this.powerLevel * .15));
         if (!damage || target.hp <= 0) return;
         target.depth = source.role === 'enemy' ? source.depth + 1 : 0;
         target.multiplier = scale;
         this.damage(source, target, damage);
         this.combo++;
+        this.gainCharge(rage.hit);
         if (target.hp <= 0 && source.role !== 'enemy' && !source.pocket) {
             source.velocity.set(source.incoming).multiplyScalar(.94);
             source.body.setLinearVelocity(source.velocity);
@@ -191,6 +223,8 @@ export class Battle {
         this.killed++;
         if (ball.pocket) this.pocketed++;
         const amount = (ball.number === 8 ? 3 : 1) * (ball.pocket ? 2 : 1);
+        this.coins += amount;
+        this.gainCharge(ball.pocket ? rage.pocket : rage.kill);
         this.xp += amount;
         if (this.xp >= 15) {
             this.level++;

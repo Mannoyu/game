@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#061916">
+  <title>狂暴清台 · RageBreak</title>
+  <link rel="icon" href="crest.webp">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; background: #061311; color: #fff0cc;
+      font: 500 16px 'Microsoft YaHei', 'PingFang SC', sans-serif; }
+    main, iframe { position: fixed; inset: 0; height: 100%; width: 100%; border: 0; }
+    main { display: flex; align-items: center; padding-left: 7vw; isolation: isolate; background: #041815; }
+    main::before, main::after { content: ''; position: absolute; inset: 0; z-index: -1; }
+    main::before { background: url(break.webp) center / cover no-repeat; left: 33%; }
+    main::after { background: linear-gradient(90deg,#030f11 1%,#05211e 34%,transparent 56%),
+          linear-gradient(0deg,#0310109e,transparent 40%,transparent 67%,#02171780); }
+    section { display: flex; flex-direction: column; align-items: center; width: min(39vw,79vh); }
+    header { display: flex; align-items: center; gap: .85em; color: #efc98b;
+      font: bold clamp(14px,1.23vw,23px) Georgia,serif; letter-spacing: .26em; }
+    header img { width: 3.2em; }
+    h1 { margin: 4% 0 13%; transform: rotate(-4deg); width: 100%; }
+    h1 img { display: block; width: 100%; filter: drop-shadow(0 9px 17px #020a0bcc); }
+    button { border: 1px solid #ffdf9f; border-radius: 12px; padding: .72em 2em;
+      background: linear-gradient(#ffdf98,#efb358); color: #271b12; font: inherit;
+      font-weight: 900; font-size: clamp(19px,1.68vw,32px); letter-spacing: .14em;
+      box-shadow: inset 0 0 0 3px #ecac53,0 4px #975921,0 10px 28px #03131390;
+      cursor: pointer; touch-action: manipulation; }
+    button:hover { filter: brightness(1.08); }
+    button:active { transform: translateY(3px); }
+    button:focus-visible { outline: 3px solid white; outline-offset: 6px; }
+    button::before { content: ''; display: inline-block; border: .36em solid transparent;
+      border-left: .56em solid currentColor; margin-right: .28em; }
+    p { margin: 1.65em 0 0; letter-spacing: .09em; color: #c4d9cb; font-size: clamp(13px,1.06vw,20px); }
+    iframe { transform-origin: top left; background: #05090a; }
+    #loading { position: fixed; z-index: 1; bottom: 11%; width: 100%; text-align: center;
+      color: #ead8b8; letter-spacing: .12em; pointer-events: none; }
+    #loading::before { content: ''; display: block; width: 11rem; height: 3px; margin: 0 auto 1em;
+      background: linear-gradient(90deg,#40392c,#efc168,#40392c) 0 / 200% 100%; animation: flow 1.6s linear infinite; }
+    @keyframes flow { to { background-position: 200%; } }
+    @media (max-aspect-ratio: 1/1) {
+      main { justify-content: center; padding: 0; }
+      main::before { inset: 12% 0 0; background-position: 43% center; }
+      main::after { background: linear-gradient(#051515 2%,#062620 14%,transparent 38%,transparent 63%,#010a0ae0 89%); }
+      section { width: min(81vw,50vh); height: 100%; padding-top: max(6vh,env(safe-area-inset-top));
+        padding-bottom: max(7vh,env(safe-area-inset-bottom)); }
+      h1 { margin: 5% 0 auto; }
+      header { font-size: 1.75vh; }
+      button { min-width: 72%; }
+      p { font-size: clamp(12px,3vw,16px); margin-top: 1.3em; }
+    }
+    @media (max-height: 430px) and (orientation: landscape) {
+      header { font-size: 11px; }
+      button { font-size: 16px; }
+      p { font-size: 11px; }
+      h1 { margin: 2% 0 7%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <header><img src="crest.webp" alt="">RAGEBREAK</header>
+      <h1><img src="title.webp" alt="狂暴清台"></h1>
+      <button type="button">开始游戏</button>
+      <p>拖动出杆 · 击杀蓄能 · 狂暴连射</p>
+    </section>
+  </main>
+  <div id="loading" role="status" hidden>正在加载球桌…</div>
+  <!-- A template keeps Creator's generated scripts and import map inert until Start. -->
+  <template id="game">
+    <link rel="stylesheet" href="<%= cssUrl %>">
+    <div id="GameDiv" cc_exact_fit_screen="true">
+      <div id="Cocos3dGameContainer">
+        <canvas id="GameCanvas" oncontextmenu="event.preventDefault()" tabindex="0"></canvas>
+      </div>
+    </div>
+    <%- include(cocosTemplate, {}) %>
+  </template>
+  <script>
+    const button = document.querySelector('button');
+    const loading = document.querySelector('#loading');
+    const cover = document.querySelector('main');
+    button.addEventListener('click', function start() {
+      button.disabled = true;
+      const frame = document.createElement('iframe');
+      frame.title = '狂暴清台';
+      frame.allow = 'fullscreen';
+      // Bound the drawing buffer on high-DPI desktop and mobile screens.
+      function fit() {
+        const pixels = innerWidth * innerHeight * Math.min(2,devicePixelRatio) ** 2;
+        const scale = Math.max(1, Math.sqrt(pixels / 1440000));
+        frame.style.width = Math.ceil(innerWidth / scale) + 'px';
+        frame.style.height = Math.ceil(innerHeight / scale) + 'px';
+        frame.style.transform = 'scale(' + scale + ')';
+      }
+      fit();
+      window.addEventListener('resize',fit);
+      loading.hidden = false;
+      const timeout = setTimeout(retry,45000);
+      function retry() {
+        window.removeEventListener('resize',fit);
+        window.removeEventListener('message',onGame);
+        clearTimeout(timeout);
+        frame.remove();
+        loading.hidden = true;
+        button.disabled = false;
+        button.textContent = '重新加载';
+        cover.querySelector('p').textContent = '加载中断，请检查网络后重试';
+      }
+      function onGame(event) {
+        if (event.source !== frame.contentWindow || event.origin !== location.origin) return;
+        if (event.data === 'ragebreak:error') return retry();
+        if (event.data !== 'ragebreak:ready') return;
+        clearTimeout(timeout);
+        window.removeEventListener('message',onGame);
+        loading.remove();
+        cover.remove();
+        frame.focus();
+      }
+      window.addEventListener('message',onGame);
+      const base = document.createElement('base');
+      base.href = new URL('.',location.href).href;
+      frame.srcdoc = '<!doctype html><meta charset="utf-8">' + base.outerHTML +
+        document.querySelector('#game').innerHTML;
+      document.body.appendChild(frame);
+    });
+  </script>
+</body>
+</html>
