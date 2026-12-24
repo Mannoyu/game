@@ -62,7 +62,7 @@ export class TableGame extends Component {
         console.log('RageBreak ready', this.table.active.length, this.table.geometry.holes.length);
     }
 
-    private notifyPage(state: 'ready' | 'error') {
+    private notifyPage(state: 'ready' | 'error' | 'menu') {
         if (sys.isBrowser && window.parent !== window) {
             window.parent.postMessage('ragebreak:' + state, window.origin);
         }
@@ -106,6 +106,7 @@ export class TableGame extends Component {
         }
         const previous = this.session.battle;
         const consumed = this.panels.tap(point, this.session);
+        if (this.session.phase === 'menu') this.notifyPage('menu');
         if (previous !== this.session.battle) {
             this.art.reset();
             this.rig.reset(this.cue);
@@ -122,7 +123,7 @@ export class TableGame extends Component {
         const previousPhase = session.phase;
         session.update(dt, this.shot.finger !== null);
         const battle = session.battle;
-        if (session.phase === previousPhase && (session.phase === 'shop' || session.phase === 'pause')) {
+        if (session.phase === previousPhase && (session.phase === 'shop' || session.phase === 'pause' || session.phase === 'menu')) {
             this.shot.reset();
             this.panels.draw(session);
             return;

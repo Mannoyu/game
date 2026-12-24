@@ -58,7 +58,7 @@ export class Panels {
             l.node.setPosition(x, y);
             l.string = str;
         };
-        const height = 728;
+        const height = phase === 'pause' ? 832 : 728;
         const top = height / 2;
         g.fillColor = color('#02090ccb');
         g.rect(-4096,-this.hud.height,8192,this.hud.height * 2);
@@ -73,8 +73,9 @@ export class Panels {
         rect(g,0,0,572,height-22,26,'#614c32');
         rect(g,0,0,570,height-24,25,'#102329');
         for (const sign of [-1,1]) rect(g,sign*173,top-60,116,2,1,'#987346');
-        text('第 ' + (game.wave + 1) + ' 波',0,top-60,24,'#e5bc77');
-        const titles = { pause: '已暂停', win: '清台成功', loss: '挑战结束' };
+        const caption = phase === 'menu' ? 'RAGEBREAK' : '第 ' + (game.wave + 1) + ' 波';
+        text(caption,0,top-60,24,'#e5bc77');
+        const titles = { menu: '狂暴清台', pause: '已暂停', win: '清台成功', loss: '挑战结束' };
         text(titles[phase],0,top-120,46);
         const photo = layer(root,'Detail').addComponent(Sprite);
         photo.sizeMode = Sprite.SizeMode.CUSTOM;
@@ -84,17 +85,26 @@ export class Panels {
             photo.spriteFrame = this.photo;
         }).catch(error => console.warn('Detail',error));
         photo.node.getComponent(UITransform)!.setContentSize(506,204);
-        photo.node.setPosition(0,77);
-        text('击杀 ' + battle.killed + '    进袋 ' + battle.pocketed + '    最高连击 ' + battle.best,0,-77,26);
+        photo.node.setPosition(0,top-287);
+        const stats = phase === 'menu' ? '十波挑战  ·  击杀蓄能  ·  狂暴连射' :
+            '击杀 ' + battle.killed + '    进袋 ' + battle.pocketed + '    最高连击 ' + battle.best;
+        text(stats,0,top-441,26);
         const button = (id: number, y: number, title: string, primary: boolean) => {
             this.actions.push({id, y, h: 92});
             rect(g,0,y,498,92,16,primary ? '#efc681' : '#28494b');
             text(title,0,y,31,primary ? '#261e15' : '#fff1ce');
         };
+        if (phase === 'menu') {
+            button(1,-211,'开始游戏',true);
+            return;
+        }
         if (phase === 'pause') {
-            button(0,-163,'继续游戏',true);
-            button(1,-267,'重新开始',false);
-        } else button(1,-211,'再来一局',true);
+            button(0,top-527,'继续游戏',true);
+            button(1,top-631,'重新开始',false);
+        } else button(1,top-527,'再来一局',true);
+        const backY = 98 - top;
+        this.actions.push({ id: 2, y: backY, h: 86, width: 498 });
+        text('返回主菜单',0,backY,29,'#eac88f');
     }
 
     private *shop(root: Node, g: Graphics, game: GameManager, entering: boolean) {

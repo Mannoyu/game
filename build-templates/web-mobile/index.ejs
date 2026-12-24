@@ -123,6 +123,8 @@
     document.querySelector('#help').addEventListener('click', () => document.querySelector('dialog').showModal());
     const loading = document.querySelector('#loading');
     const cover = document.querySelector('main');
+    const tagline = cover.querySelector('p');
+    const originalTagline = tagline.textContent;
     button.addEventListener('click', function start() {
       button.disabled = true;
       const frame = document.createElement('iframe');
@@ -140,24 +142,29 @@
       window.addEventListener('resize',fit);
       loading.hidden = false;
       const timeout = setTimeout(retry,45000);
-      function retry() {
+      function returnToMenu(failed) {
         window.removeEventListener('resize',fit);
         window.removeEventListener('message',onGame);
         clearTimeout(timeout);
         frame.remove();
         loading.hidden = true;
         button.disabled = false;
-        button.textContent = '重新加载';
-        cover.querySelector('p').textContent = '加载中断，请检查网络后重试';
+        button.textContent = failed ? '重新加载' : '开始游戏';
+        tagline.textContent = failed ? '加载中断，请检查网络后重试' : originalTagline;
+        cover.style.display = '';
+        button.focus({ preventScroll: true });
+      }
+      function retry() {
+        returnToMenu(true);
       }
       function onGame(event) {
         if (event.source !== frame.contentWindow || event.origin !== location.origin) return;
+        if (event.data === 'ragebreak:menu') return returnToMenu(false);
         if (event.data === 'ragebreak:error') return retry();
         if (event.data !== 'ragebreak:ready') return;
         clearTimeout(timeout);
-        window.removeEventListener('message',onGame);
-        loading.remove();
-        cover.remove();
+        loading.hidden = true;
+        cover.style.display = 'none';
         frame.focus();
       }
       window.addEventListener('message',onGame);

@@ -4,7 +4,7 @@ import { Battle } from '../combat/Battle';
 import { PhysicsTable } from '../gameplay/PhysicsTable';
 import { WaveManager } from '../gameplay/WaveManager';
 
-export type Phase = 'play' | 'pause' | 'shop' | 'win' | 'loss';
+export type Phase = 'menu' | 'play' | 'pause' | 'shop' | 'win' | 'loss';
 
 export type ShopAction = 'skill' | 'buy' | 'next';
 
@@ -63,7 +63,8 @@ export class GameManager {
         if (this.lock || this.phase === 'shop') return;
         if (this.phase === 'play') this.phase = 'pause';
         else if (this.phase === 'pause' && id === 0) this.phase = 'play';
-        else this.restart();
+        else if (id === 2) this.phase = 'menu';
+        else if (id === 1) this.restart();
         this.lock = .18;
     }
 

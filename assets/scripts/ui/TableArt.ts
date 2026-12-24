@@ -1,4 +1,4 @@
-import { Camera, Color, EffectAsset, game, Game, Material, Mesh, MeshRenderer, Node, primitives, resources, Texture2D,
+import { Camera, Color, EffectAsset, game, Game, Material, Mesh, MeshRenderer, Node, primitives, Quat, resources, Texture2D,
     utils, Vec3, Vec4 } from 'cc';
 import { EDITOR } from 'cc/env';
 import { Ball } from '../gameplay/PhysicsTable';
@@ -14,7 +14,7 @@ function load<T extends Mesh | Texture2D | EffectAsset>(path: string, type: new 
 function loadTable() {
     return Promise.all([
         load('ClubSurface', EffectAsset), load('Table/Table', Mesh), load('Ball/Ball', Mesh), load('Cue/Cue', Mesh),
-        ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal'].map(name => load(name + '/texture', Texture2D)),
+        ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal', 'Studio'].map(name => load(name + '/texture', Texture2D)),
     ] as const);
 }
 
@@ -47,16 +47,17 @@ export class TableArt {
     private visual = new Map<Ball, MeshRenderer>();
     private readonly tip = new Vec3();
     private assets: (Mesh | Texture2D | EffectAsset)[] = [];
-    private readonly spin = new Map<Ball, number>();
-    private readonly angles = new Vec3();
+    private readonly roll = new Map<Ball, { previous: Vec3, settling: number }>();
+    private readonly axis = new Vec3();
+    private readonly rotation = new Quat();
 
     constructor(private root: Node) {}
 
     async init() {
-        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas] = await (opening ?? loadTable());
+        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio] = await (opening ?? loadTable());
         opening = undefined;
         if (!this.root.isValid) return;
-        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas];
+        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio];
         this.atlas = atlas;
         this.white = new Material();
         this.white.initialize({ effectName: 'builtin-unlit' });
@@ -76,13 +77,15 @@ export class TableArt {
         const cabinet = new Material();
         cabinet.initialize({ effectAsset: surface });
         cabinet.setProperty('surfaceMap', felt);
+        cabinet.setProperty('studioMap', studio);
         this.materials.push(cabinet);
         this.render(child(this.root, 'Walnut'), table, cabinet);
-        const palette = ['#fff8e4','#ffb90a','#135de9','#e11219','#8f35c6','#ff640d','#079357','#8d1536','#15151c'];
+        const palette = ['#fff9e9','#ffb512','#1553d7','#d70e18','#8533b9','#fe6210','#069258','#941933','#0d0e16'];
         for (let i = 0; i < palette.length; i++) {
             const paint = new Material();
             paint.initialize({ effectAsset: surface, defines: { BALL_SURFACE: true, USE_INSTANCING: true } });
             paint.setProperty('surfaceMap', ivory);
+            paint.setProperty('studioMap', studio);
             const rgb = new Color().fromHEX(palette[i]);
             paint.setProperty('tint', new Vec4(rgb.r / 255, rgb.g / 255, rgb.b / 255, i));
             this.materials.push(paint);
@@ -92,6 +95,7 @@ export class TableArt {
         const varnish = new Material();
         varnish.initialize({ effectAsset: surface, defines: { CUE_SURFACE: true } });
         varnish.setProperty('surfaceMap', maple);
+        varnish.setProperty('studioMap', studio);
         this.materials.push(varnish);
         this.render(this.stick, cue, varnish);
         this.stick.active = false;
@@ -131,7 +135,6 @@ export class TableArt {
 
     show(ball: Ball) {
         this.flashing.delete(ball);
-        this.spin.set(ball, 0);
         if (!this.visual.has(ball)) {
             const skin = child(ball.node, 'Lacquer');
             this.visual.set(ball, this.render(skin, this.sphere, this.paint[ball.number]));
@@ -140,7 +143,11 @@ export class TableArt {
             const size = ball.role === 'split' ? 1.44 : 2.55;
             node.setScale(size, 1, size);
             this.shadow.set(ball, node);
+            this.roll.set(ball, { previous: new Vec3(), settling: 0 });
         }
+        const roll = this.roll.get(ball)!;
+        roll.previous.set(ball.position);
+        roll.settling = 0;
         this.visual.get(ball)!.setSharedMaterial(this.paint[ball.number], 0);
     }
 
@@ -194,21 +201,40 @@ export class TableArt {
             node.active = ball.node.active;
             if (!node.active) continue;
             node.setPosition(ball.position.x, -.488, ball.position.z);
-            const skin = this.visual.get(ball)!.node;
-            // Spin during knockback. Ease the number back into view for the next shot.
-            const speed = ball.velocity.length();
-            let spin = this.spin.get(ball)!;
-            if (speed >= 2) spin = (spin + speed * dt * 114.59) % 360;
-            else spin += (Math.round(spin / 180) * 180 - spin) * (1 - Math.exp(-12 * dt));
-            this.spin.set(ball, spin);
-            const eye = this.angles.set(camera.node.position).subtract(ball.position);
-            const pitch = Math.atan2(Math.hypot(eye.x, eye.z), eye.y) * 180 / Math.PI;
-            const yaw = Math.atan2(eye.x, eye.z) * 180 / Math.PI;
-            const tilt = (ball.id % 5 - 2) * 8;
-            skin.setRotationFromEuler(pitch - 8 + spin, yaw + tilt, tilt * .5);
+            if (ball.number) this.rollNumber(ball, camera, dt);
         }
         this.stick.active = !!shot.power || shot.contact;
         if (this.stick.active) this.positionCue(cue.position, shot);
+    }
+
+    private rollNumber(ball: Ball, camera: Camera, dt: number) {
+        const skin = this.visual.get(ball)!.node;
+        const roll = this.roll.get(ball)!;
+        const dx = ball.position.x - roll.previous.x;
+        const dz = ball.position.z - roll.previous.z;
+        roll.previous.set(ball.position);
+        // Integrate the actual travel, including slow motion and rail deflections.
+        if (ball.velocity.lengthSqr() >= 4) {
+            const distance = Math.hypot(dx, dz);
+            if (distance < .00001) return;
+            this.axis.set(dz / distance, 0, -dx / distance);
+            Quat.fromAxisAngle(this.rotation, this.axis, distance / .5);
+            Quat.multiply(this.rotation, this.rotation, skin.rotation);
+            Quat.normalize(this.rotation, this.rotation);
+            roll.settling = .4;
+        } else {
+            // Ease back to a legible number as knockback ends and pursuit resumes.
+            const eye = this.axis.set(camera.node.position).subtract(ball.position);
+            const pitch = Math.atan2(Math.hypot(eye.x, eye.z), eye.y) * 180 / Math.PI;
+            const yaw = Math.atan2(eye.x, eye.z) * 180 / Math.PI;
+            const tilt = (ball.id % 5 - 2) * 6;
+            Quat.fromEuler(this.rotation, pitch - 8, yaw + tilt, tilt * .5);
+            if (roll.settling > 0) {
+                roll.settling = Math.max(0, roll.settling - dt);
+                Quat.slerp(this.rotation, skin.rotation, this.rotation, 1 - Math.exp(-13 * dt));
+            }
+        }
+        skin.setRotation(this.rotation);
     }
 
     private positionCue(origin: Readonly<Vec3>, shot: ShotController) {
