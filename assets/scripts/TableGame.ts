@@ -39,7 +39,12 @@ export class TableGame extends Component {
         this.hud = new Hud(scene, camera);
         this.art = new TableArt(this.node);
         this.shot = new ShotController(camera, () => this.cue.position, () => this.ready && !this.hidden && this.session.canAim,
-            () => this.session.battle.retake(), impulse => this.session.fire(impulse), p => this.action(p));
+            () => {
+                const battle = this.session.battle;
+                battle.retake();
+                // Keep this gesture's camera mode even if rage expires mid-drag.
+                return battle.raging;
+            }, impulse => this.session.fire(impulse), p => this.action(p));
     }
 
     async start() {
@@ -154,9 +159,11 @@ export class TableGame extends Component {
         }
         if (session.phase !== 'play') this.shot.reset();
         else this.shot.updateStroke(dt);
-        const locked = this.shot.finger !== null || this.shot.striking || this.shot.contact || session.phase !== 'play';
-        const orbit = session.phase === 'play' && this.shot.power > 0 && (this.shot.orbit || battle.raging);
-        this.rig.update(dt, this.cue, battle.moving, locked, orbit ? this.shot.direction : undefined);
+        const touching = this.shot.finger !== null;
+        const locked = touching || this.shot.striking || this.shot.contact || session.phase !== 'play';
+        const rageView = session.phase === 'play' && (battle.raging || this.shot.orbit);
+        const aim = rageView && touching && this.shot.power > 0 ? this.shot.direction : undefined;
+        this.rig.update(dt, this.cue, battle.moving, locked, aim, rageView);
         const path = session.canAim && !this.shot.striking && this.shot.power ? predict(this.table.geometry, this.cue.position,
             this.shot.direction, this.table.active.filter(b => b !== this.cue).map(b => b.position)) : [];
         if (session.canAim && !this.shot.striking) this.hud.guide(path, this.cue, this.clock);

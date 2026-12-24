@@ -3,6 +3,7 @@ import { Ball } from '../gameplay/PhysicsTable';
 
 const DEG = Math.PI / 180;
 const OPENING_YAW = 35 * DEG;
+const MAX_AIM_TURN = 420 * DEG;
 
 /** World units are ball diameters. Orbit the cue, never the screen centre. */
 export class TableCamera {
@@ -12,6 +13,7 @@ export class TableCamera {
     private wasMoving = false;
     private edgeLift = 0;
     private readonly anchor = new Vec3();
+    private readonly lastCue = new Vec3();
     private readonly eye = new Vec3();
     private readonly focus = new Vec3();
     readonly forward = new Vec3();
@@ -29,6 +31,7 @@ export class TableCamera {
         this.lift = this.edgeLift = 0;
         this.wasMoving = false;
         this.anchor.set(cue.position);
+        this.lastCue.set(cue.position);
         this.update(0, cue, false, false);
     }
 
@@ -38,22 +41,37 @@ export class TableCamera {
         if (dx*dx + dz*dz > .16) this.desired = Math.atan2(dx, dz);
     }
 
-    update(dt: number, cue: Ball, moving: boolean, locked: boolean, aim?: Readonly<Vec3>) {
+    update(dt: number, cue: Ball, moving: boolean, locked: boolean, aim?: Readonly<Vec3>, rageView = !!aim) {
         const { width, height } = screen.windowSize;
         const aspect = width / Math.max(1, height);
-        if (!aim && locked && aspect === this.aspect) return;
+        if (!rageView && locked && aspect === this.aspect) return;
         this.aspect = aspect;
-        if (aim) {
-            this.desired = Math.atan2(-aim.x, -aim.z);
-        } else if (!moving && this.wasMoving) {
-            // After a bank, look back into the table instead of out past the rail.
-            this.face(cue, 0, 0);
-        }
+        if (!rageView && !moving && this.wasMoving) this.face(cue, 0, 0);
         this.wasMoving = moving;
-        const delta = this.desired - this.yaw;
-        const response = aim ? 12 : 7;
-        this.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-response * dt));
-        this.lift += ((moving ? 1 : 0) - this.lift) * (1 - Math.exp(-5 * dt));
+
+        if (rageView && locked) {
+            if (aim) {
+                const delta = Math.atan2(-aim.x, -aim.z) - this.yaw;
+                const turn = Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-12 * dt));
+                const limit = MAX_AIM_TURN * Math.min(dt, .05);
+                this.yaw += Math.max(-limit, Math.min(limit, turn));
+            }
+            // Discard unfinished rotation at release, including a quick flick or a cancelled drag.
+            this.desired = this.yaw;
+        } else {
+            const delta = this.desired - this.yaw;
+            this.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-7 * dt));
+        }
+
+        // Retaking a rolling cue stops physics. Keep one elevated framing across the chain.
+        const targetLift = moving || rageView ? 1 : 0;
+        this.lift += (targetLift - this.lift) * (1 - Math.exp(-5 * dt));
+        if (rageView) {
+            // Track displacement even before the drag crosses the input dead zone.
+            this.anchor.x += cue.position.x - this.lastCue.x;
+            this.anchor.z += cue.position.z - this.lastCue.z;
+        }
+        this.lastCue.set(cue.position);
         if (Vec3.distance(this.anchor, cue.position) > 4) this.anchor.set(cue.position);
         else Vec3.lerp(this.anchor, this.anchor, cue.position, 1 - Math.exp(-15 * dt));
         this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));

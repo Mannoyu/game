@@ -73,6 +73,8 @@ export class ShotController {
         const { width, height } = screen.windowSize;
         const fraction = Vec2.distance(point, this.origin) / Math.min(width, height);
         if (fraction < .02) {
+            // Pulling again from neutral should use the view reached on the last drag.
+            if (this.orbit) this.captured = false;
             this.power = 0;
             return;
         }
@@ -118,6 +120,7 @@ export class ShotController {
 
     reset() {
         this.finger = null;
+        this.captured = false;
         this.power = this.stroke = 0;
         this.orbit = false;
         this.contact = false;
