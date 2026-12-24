@@ -6,6 +6,9 @@ CCEffect %{
       properties:
         surfaceMap: { value: white }
         studioMap: { value: black }
+        clothTint: { value: [.09, .505, .389, 0] }
+        frameTint: { value: [.588, .29, .137, 0] }
+        trimTint: { value: [.89, .634, .321, 0] }
         tint: { value: [1, 1, 1, 0] }
 }%
 
@@ -62,10 +65,19 @@ CCProgram club-fs %{
   uniform sampler2D studioMap;
   uniform Finish {
     vec4 tint;
+    vec4 clothTint;
+    vec4 frameTint;
+    vec4 trimTint;
   };
 
   // Octahedral lookup into the same room for the lacquer, inlays and polished rails.
   vec3 studio(vec3 ray) {
+    // Intersect the reflected ray with the fixed light dome (16.5 ball diameters).
+    // Translating a ball now changes the highlight even when the camera follows it.
+    vec3 origin = worldPos / 16.5;
+    float along = dot(origin, ray);
+    float reach = sqrt(max(0., 1. - dot(origin, origin) + along * along)) - along;
+    ray = origin + ray * reach;
     vec2 p = ray.xz / dot(abs(ray), vec3(1.));
     if (ray.y < 0.) p = (1. - abs(p.yx)) * (step(vec2(0.), p) * 2. - 1.);
     return texture(studioMap, p * .5 + .5).rgb;
@@ -76,7 +88,18 @@ CCProgram club-fs %{
       vec3 local = normalize(localNormal);
       vec3 enamel = tint.rgb;
       float inkMask = 0.;
-      if (tint.w > .5) {
+      float finishId = clothTint.w;
+      if (tint.w < .5) {
+        // Six registration spots rotate with the shell, beneath the reflected lights.
+        vec3 axis = abs(local);
+        float spot = smoothstep(.991, .996, max(axis.x, max(axis.y, axis.z)));
+        if (finishId > .5 && finishId < 1.5) enamel = mix(enamel, vec3(.69,.038,.027), spot);
+        if (finishId > 1.5) enamel = mix(enamel, vec3(.065,.271,.45), spot);
+      } else {
+        if (finishId > 1.5 && finishId < 2.5) {
+          float stripe = smoothstep(.58, .613, abs(local.z));
+          enamel = mix(enamel, vec3(.985,.933,.822), stripe);
+        }
         vec2 cell = vec2(mod(tint.w, 3.), floor(tint.w / 3.));
         vec2 stamp = vec2(local.x * sign(local.y), local.z);
         float radius = length(stamp);
@@ -84,23 +107,37 @@ CCProgram club-fs %{
         float badge = 1. - smoothstep(.477, .507, radius);
         float border = 1. - smoothstep(.5, .528, radius);
         enamel *= 1. - .21 * border;
+        if (finishId > 2.5) enamel = mix(enamel, vec3(.96,.72,.34), border);
         vec3 ivory = mix(vec3(.04,.035,.038), vec3(.995,.954,.872), ink);
         enamel = mix(enamel, ivory, badge);
         inkMask = badge * (1. - ink);
       }
       // Diffuse pigment under clear resin. The lower hemisphere picks up the table colour.
-      float key = dot(n, normalize(vec3(-.48, 1., .22)));
+      vec3 light = normalize(vec3(-4.5, 9., 1.5) - worldPos * vec3(.67, 1., .42));
+      float key = dot(n, light);
       float fill = smoothstep(-.82, .92, n.y);
       float bounce = 1. - smoothstep(-.85, .04, n.y);
       float contact = smoothstep(-1., -.52, n.y);
-      vec3 lit = enamel * (.29 + .38 * fill + .31 * smoothstep(-.57, .86, key));
-      lit += vec3(.022,.105,.082) * bounce * (.5 + .5 * enamel);
+      vec3 lit = enamel * (.315 + .45 * fill + .225 * smoothstep(-.7, .82, key));
+      lit += clothTint.rgb * .225 * bounce * (.5 + .5 * enamel);
       lit *= .54 + .46 * contact;
       vec3 room = studio(ray);
-      vec3 sheen = room * (.28 + .68 * room + rim * .54);
+      // A low ray catches the nearby cushion and a fine strip of brass. Its height
+      // on the shell responds to the distance to the rail, even on a plain cue ball.
+      vec2 gap = vec2(6., 12.) - worldPos.xz * sign(ray.xz);
+      vec2 travel = gap / max(abs(ray.xz), vec2(.0001));
+      float railY = worldPos.y + ray.y * min(travel.x, travel.y);
+      float cushion = smoothstep(-.52, -.32, railY) * (1. - smoothstep(.06, .26, railY));
+      room = mix(room, clothTint.rgb * .32, cushion);
+      room += trimTint.rgb * .37 * (1. - smoothstep(.02, .15, abs(railY - .29)));
+      vec3 sheen = room * (.34 + .76 * room + rim * .54);
       sheen += vec3(.12,.17,.18) * rim * (.38 + .62 * fill);
+      if (finishId > 2.5) {
+        float film = .5 + .5 * dot(ray, light);
+        sheen += mix(vec3(.26,.09,.33), vec3(.02,.38,.35), film) * (.19 + .81 * rim);
+      }
       // The ink stays readable under the same continuous clear coat as the body.
-      return lit + sheen * (1. - .74 * inkMask) * (1. - .84 * lit);
+      return lit + sheen * (1. - .78 * inkMask) * (1. - .88 * lit);
     }
   #elif CUE_SURFACE
     vec3 maple(vec3 n, vec3 ray, float rim) {
@@ -116,9 +153,9 @@ CCProgram club-fs %{
       vec3 threads = texture(surfaceMap, weave * .177).rgb;
       vec3 nap = texture(surfaceMap, weave.yx * .069).rgb;
       float fibre = 1. + .22 * (threads.g - .5) + .093 * (nap.g - .5) + .13 * (nap.b - .5);
-      vec2 pool = vec2(p.x * .137, (abs(p.y) - 4.) * .106);
+      vec2 pool = vec2(p.x * .117, (sqrt(p.y * p.y + 2.) - 4.5) * .094);
       float lamp = exp(-dot(pool, pool));
-      vec3 felt = mix(vec3(.028,.256,.231), vec3(.089,.505,.389), lamp);
+      vec3 felt = clothTint.rgb * mix(vec3(.53,.63,.65), vec3(1.), lamp);
       if (surface > .5) {
         float face = .44 + .24 * max(0., n.y) + .27 * key;
         return (felt * face * fibre + vec3(.026,.061,.051) * rim) * (1. - .56 * bakedAO);
@@ -140,11 +177,17 @@ CCProgram club-fs %{
       float access = 1. - .74 * bakedAO;
       if (surface < 3.5) {
         vec2 grainUV = surface < 2.5 ? worldPos.xz : worldPos.zx;
+        float edge = abs(grainUV.x) - (surface < 2.5 ? 6. : 12.);
         grainUV.x += worldPos.y * .94;
         float grain = texture(surfaceMap, grainUV * vec2(.37,.082)).r;
-        vec3 walnut = mix(vec3(.123,.045,.024), vec3(.588,.29,.137), grain);
+        vec3 walnut = frameTint.rgb * mix(vec3(.27,.21,.17), vec3(1.), grain);
+        if (frameTint.w > 2.5) {
+          // Two fine brass stringers frame the ebony playing rail.
+          float inlay = 1. - smoothstep(.008, .027, abs(abs(edge - 1.02) - .075));
+          walnut = mix(walnut, trimTint.rgb, inlay * up);
+        }
         walnut *= (.52 + .36 * up + .23 * key) * (1. - .4 * bakedAO);
-        vec3 coat = room * (.13 + .33 * rim) + vec3(1.,.879,.73) * (.056 * sky + .096 * rim);
+        vec3 coat = room * (.18 + .33 * rim) + vec3(1.,.879,.73) * (.127 * sky + .096 * rim);
         return walnut + coat * access;
       }
       vec2 detailUV = vec2(worldPos.x + worldPos.z * .27, worldPos.y + worldPos.z);
@@ -154,10 +197,10 @@ CCProgram club-fs %{
         return (leather + room * (.084 + .16 * rim)) * access;
       }
       float brush = texture(surfaceMap, detailUV * vec2(.67,.057)).r;
-      vec3 alloy = vec3(.89,.634,.321);
+      vec3 alloy = trimTint.rgb;
       if (surface > 6.5) alloy = vec3(.118,.135,.139);
-      else if (surface > 5.5) alloy = vec3(.46,.254,.107);
-      else if (surface > 4.5) alloy = vec3(1.,.794,.511);
+      else if (surface > 5.5) alloy *= .48;
+      else if (surface > 4.5) alloy = mix(alloy, vec3(1.), .29);
       float shine = .18 + .29 * up + .22 * key + .24 * sky + .14 * (brush - .5);
       float foot = .5 + .5 * smoothstep(-1.65, .18, worldPos.y);
       vec3 reflection = mix(alloy, vec3(1.,.966,.88), .37 + .45 * rim) * room;

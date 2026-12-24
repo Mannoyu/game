@@ -27,12 +27,14 @@
     h1 { margin: 5% 0; transform: rotate(-4deg); width: 100%; }
     h1 img { width: 100%; display: block; filter: drop-shadow(0 12px 14px #020a0b99); }
     p { font-size: clamp(13px,1.15vw,20px); letter-spacing: .12em; margin: .9em 0 0 .25em; color: #e1e5ce; }
-    nav { margin-top: 11%; display: flex; align-items: stretch; gap: 14px; }
+    nav { margin-top: 9%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: min(100%, 23em); gap: 12px; }
     button { border-radius: 10px; border: 1px solid #e3d1a455; padding: .95em 1.35em; color: #fff2da;
       font: inherit; font-weight: bold; background: #102826e8; cursor: pointer;
       letter-spacing: .1em; font-size: clamp(14px,1.2vw,23px); white-space: nowrap;
       touch-action: manipulation; transition: transform .16s, filter .16s; }
-    #play { color: #2a190a; border-color: #ffe3a4; padding: .8em 1.8em;
+    nav button { padding-inline: .5em; }
+    #play { grid-column: 1 / -1; color: #2a190a; border-color: #ffe3a4; padding: .8em 1.8em;
       font-size: clamp(17px,1.48vw,28px); background: linear-gradient(155deg,#ffe5a9,#f7ba5d);
       box-shadow: inset 0 1px 0 #fff8ce,0 3px 0 #865120,0 9px 28px #0915149c; }
     #play::after { content: ''; display: inline-block; width: .39em; height: .39em;
@@ -65,15 +67,15 @@
       header { font-size: clamp(11px,1.65vh,18px); }
       header::after { display: none; }
       h1 { margin: 5% 0 auto; }
-      nav { margin-top: 3vh; width: 100%; justify-content: center; gap: 10px; }
-      #play { padding: 1em 1.2em; flex-grow: 2; }
-      button { padding: .95em 1em; flex-grow: 1; }
+      nav { margin-top: 3vh; width: 100%; gap: 10px; }
+      #play { padding: .9em 1.2em; }
+      button { padding: .86em .65em; }
       p { font-size: clamp(12px,3.25vw,17px); }
     }
     @media (min-aspect-ratio: 11/10) and (max-height: 440px) {
       header { font-size: 10px; }
       h1 { margin: 3% 0; }
-      nav { margin-top: 6%; }
+      nav { margin-top: 4%; gap: 7px; }
       #play,button { font-size: 14px; padding: .8em 1.1em; }
       p { font-size: 12px; }
     }
@@ -91,6 +93,7 @@
       <p>十波挑战 · 击杀蓄能 · 狂暴连射</p>
       <nav aria-label="主菜单">
         <button id="play" type="button">开始游戏</button>
+        <button id="style" type="button">球房装扮</button>
         <button id="help" type="button">玩法说明</button>
       </nav>
     </section>
@@ -120,14 +123,19 @@
   </template>
   <script>
     const button = document.querySelector('#play');
+    const styleButton = document.querySelector('#style');
     document.querySelector('#help').addEventListener('click', () => document.querySelector('dialog').showModal());
     const loading = document.querySelector('#loading');
     const cover = document.querySelector('main');
     const tagline = cover.querySelector('p');
     const originalTagline = tagline.textContent;
-    button.addEventListener('click', function start() {
-      button.disabled = true;
+    button.addEventListener('click', () => start(false));
+    styleButton.addEventListener('click', () => start(true));
+    function start(dressing) {
+      button.disabled = styleButton.disabled = true;
+      loading.textContent = dressing ? '正在加载球房…' : '正在加载球桌…';
       const frame = document.createElement('iframe');
+      frame.name = dressing ? 'ragebreak:style' : 'ragebreak:play';
       frame.title = '狂暴清台';
       frame.allow = 'fullscreen';
       // Bound the drawing buffer on high-DPI desktop and mobile screens.
@@ -148,11 +156,11 @@
         clearTimeout(timeout);
         frame.remove();
         loading.hidden = true;
-        button.disabled = false;
+        button.disabled = styleButton.disabled = false;
         button.textContent = failed ? '重新加载' : '开始游戏';
         tagline.textContent = failed ? '加载中断，请检查网络后重试' : originalTagline;
         cover.style.display = '';
-        button.focus({ preventScroll: true });
+        (dressing ? styleButton : button).focus({ preventScroll: true });
       }
       function retry() {
         returnToMenu(true);
@@ -173,7 +181,7 @@
       frame.srcdoc = '<!doctype html><meta charset="utf-8">' + base.outerHTML +
         document.querySelector('#game').innerHTML;
       document.body.appendChild(frame);
-    });
+    }
   </script>
 </body>
 </html>

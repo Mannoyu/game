@@ -1,5 +1,6 @@
 import { Vec3 } from 'cc';
 import { rage, waves } from '../../config/Rules';
+import { ClubStyle } from './ClubStyle';
 import { Battle } from '../combat/Battle';
 import { PhysicsTable } from '../gameplay/PhysicsTable';
 import { WaveManager } from '../gameplay/WaveManager';
@@ -9,6 +10,7 @@ export type Phase = 'menu' | 'play' | 'pause' | 'shop' | 'win' | 'loss';
 export type ShopAction = 'skill' | 'buy' | 'next';
 
 export class GameManager {
+    readonly style = new ClubStyle();
     phase: Phase = 'play';
     wave = 0;
     battle!: Battle;
@@ -21,7 +23,7 @@ export class GameManager {
         this.lock = 0;
     }
 
-    private restart() {
+    restart() {
         this.battle = new Battle(++this.runId, this.table, this.pool);
         this.wave = 0;
         this.impact = 0;
@@ -80,6 +82,9 @@ export class GameManager {
         const impact = Math.min(this.impact, realTime - burst);
         this.impact = Math.max(0, this.impact - realTime);
         const simulationTime = realTime - burst * (1 - rate) - impact * .78;
+        // Only rewards occur inside the physics step. Shop spending never reduces career gold.
+        const coins = battle.coins;
+        const pockets = battle.pocketed;
         this.table.advance(simulationTime, battle.before, battle.after);
         for (let i = firstEvent; i < battle.events.length; i++) {
             const kind = battle.events[i].kind;
@@ -94,6 +99,7 @@ export class GameManager {
                 this.phase = 'shop';
             }
         }
+        this.style.record(battle.coins - coins, battle.pocketed - pockets, battle.best, this.phase === 'win');
         if (this.phase !== 'play') this.lock = .28;
     }
 }

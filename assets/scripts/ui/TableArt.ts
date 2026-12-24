@@ -1,6 +1,7 @@
-import { Camera, Color, EffectAsset, game, Game, Material, Mesh, MeshRenderer, Node, primitives, Quat, resources, Texture2D,
+import { Color, EffectAsset, game, Game, Material, Mesh, MeshRenderer, Node, primitives, Quat, resources, Texture2D,
     utils, Vec3, Vec4 } from 'cc';
 import { EDITOR } from 'cc/env';
+import { finishes, Outfit } from '../core/ClubStyle';
 import { Ball } from '../gameplay/PhysicsTable';
 import { ShotController } from '../gameplay/ShotController';
 
@@ -34,6 +35,9 @@ function child(parent: Node, name: string) {
 export class TableArt {
     private materials: Material[] = [];
     private paint: Material[] = [];
+    private cabinet!: Material;
+    private display?: Node;
+    private hidden: Node[] = [];
     atlas!: Texture2D;
     private photo?: Promise<Texture2D>;
     private sphere!: Mesh;
@@ -47,9 +51,6 @@ export class TableArt {
     private visual = new Map<Ball, MeshRenderer>();
     private readonly tip = new Vec3();
     private assets: (Mesh | Texture2D | EffectAsset)[] = [];
-    private readonly roll = new Map<Ball, { previous: Vec3, settling: number }>();
-    private readonly axis = new Vec3();
-    private readonly rotation = new Quat();
 
     constructor(private root: Node) {}
 
@@ -74,7 +75,7 @@ export class TableArt {
         base.setScale(43, 1, 72);
         base.setPosition(.3, -1.8, .5);
         this.render(base, this.plane, this.shade);
-        const cabinet = new Material();
+        const cabinet = this.cabinet = new Material();
         cabinet.initialize({ effectAsset: surface });
         cabinet.setProperty('surfaceMap', felt);
         cabinet.setProperty('studioMap', studio);
@@ -99,6 +100,56 @@ export class TableArt {
         this.materials.push(varnish);
         this.render(this.stick, cue, varnish);
         this.stick.active = false;
+    }
+
+    dress(outfit: Outfit) {
+        const tint = (hex: string, id = 0) => {
+            const rgb = new Color().fromHEX(hex);
+            return new Vec4(rgb.r / 255, rgb.g / 255, rgb.b / 255, id);
+        };
+        const frame = finishes.frame[outfit.frame];
+        const cloth = tint(finishes.cloth[outfit.cloth].color, outfit.balls);
+        this.cabinet.setProperty('clothTint', cloth);
+        this.cabinet.setProperty('frameTint', tint(frame.color, outfit.frame));
+        const trim = tint(frame.metal!);
+        this.cabinet.setProperty('trimTint', trim);
+        for (const material of this.paint) {
+            material.setProperty('clothTint', cloth);
+            material.setProperty('trimTint', trim);
+        }
+    }
+
+    // The display uses the actual table and shaders. Only render nodes are hidden.
+    showcase(visible: boolean) {
+        if (!visible) {
+            if (this.display) this.display.active = false;
+            for (const node of this.hidden) node.active = true;
+            this.hidden.length = 0;
+            return;
+        }
+        const hide = (node: Node) => {
+            if (node.active) this.hidden.push(node);
+            node.active = false;
+        };
+        hide(this.stick);
+        for (const skin of this.visual.values()) hide(skin.node);
+        for (const node of this.shadow.values()) hide(node);
+        for (const sink of this.sinks) hide(sink.renderer.node);
+        if (!this.display) {
+            this.display = child(this.root, 'Club showcase');
+            const layout = [[0,5.28,10.78], [1,3.02,10.54], [8,2.56,9.61], [3,3.61,9.68]];
+            for (const [number, x, z] of layout) {
+                const skin = child(this.display, 'Sample');
+                skin.setPosition(x, 0, z);
+                skin.setRotationFromEuler(number ? 48 : 24, 36, (number - 4) * 4);
+                this.render(skin, this.sphere, this.paint[number]);
+                const shadow = child(this.display, 'Contact shadow');
+                shadow.setPosition(x, -.488, z);
+                shadow.setScale(2.55, 1, 2.55);
+                this.render(shadow, this.plane, this.shade);
+            }
+        }
+        this.display.active = true;
     }
 
     detail() {
@@ -143,12 +194,12 @@ export class TableArt {
             const size = ball.role === 'split' ? 1.44 : 2.55;
             node.setScale(size, 1, size);
             this.shadow.set(ball, node);
-            this.roll.set(ball, { previous: new Vec3(), settling: 0 });
         }
-        const roll = this.roll.get(ball)!;
-        roll.previous.set(ball.position);
-        roll.settling = 0;
-        this.visual.get(ball)!.setSharedMaterial(this.paint[ball.number], 0);
+        const tilt = (ball.id % 5 - 2) * 9;
+        Quat.fromEuler(ball.shell, ball.number ? 48 + tilt * .45 : 24, 35 + tilt, tilt);
+        const renderer = this.visual.get(ball)!;
+        renderer.node.setRotation(ball.shell);
+        renderer.setSharedMaterial(this.paint[ball.number], 0);
     }
 
     flash(id: number) {
@@ -161,13 +212,18 @@ export class TableArt {
         }
     }
 
-    sink(position: Vec3, number: number) {
+    sink(position: Vec3, number: number, id: number) {
         let item = this.sinks.find(s => !s.renderer.node.active);
         if (!item) {
             const renderer = this.render(child(this.root, 'Sunk'), this.sphere, this.paint[number]);
-            renderer.node.setRotationFromEuler(28, 0, 0);
             item = { renderer, time: 0, origin: new Vec3() };
             this.sinks.push(item);
+        }
+        for (const ball of this.visual.keys()) {
+            if (ball.id === id) {
+                item.renderer.node.setRotation(ball.shell);
+                break;
+            }
         }
         item.renderer.setSharedMaterial(this.paint[number], 0);
         item.renderer.node.active = true;
@@ -181,7 +237,7 @@ export class TableArt {
         this.flashing.clear();
     }
 
-    update(dt: number, cue: Ball, shot: ShotController, camera: Camera) {
+    update(dt: number, cue: Ball, shot: ShotController) {
         for (const [ball, remaining] of this.flashing) {
             if (remaining > dt) this.flashing.set(ball, remaining-dt);
             else {
@@ -193,7 +249,7 @@ export class TableArt {
             const node = item.renderer.node;
             if (!node.active) continue;
             const scale = Math.max(0, 1 - (item.time += dt) / .24);
-            node.setPosition(item.origin.x, scale * .7 - .38, item.origin.z);
+            node.setPosition(item.origin.x, scale * .68 - .68, item.origin.z);
             node.setScale(scale,scale,scale);
             node.active = scale > 0;
         }
@@ -201,40 +257,10 @@ export class TableArt {
             node.active = ball.node.active;
             if (!node.active) continue;
             node.setPosition(ball.position.x, -.488, ball.position.z);
-            if (ball.number) this.rollNumber(ball, camera, dt);
+            this.visual.get(ball)!.node.setRotation(ball.shell);
         }
         this.stick.active = !!shot.power || shot.contact;
         if (this.stick.active) this.positionCue(cue.position, shot);
-    }
-
-    private rollNumber(ball: Ball, camera: Camera, dt: number) {
-        const skin = this.visual.get(ball)!.node;
-        const roll = this.roll.get(ball)!;
-        const dx = ball.position.x - roll.previous.x;
-        const dz = ball.position.z - roll.previous.z;
-        roll.previous.set(ball.position);
-        // Integrate the actual travel, including slow motion and rail deflections.
-        if (ball.velocity.lengthSqr() >= 4) {
-            const distance = Math.hypot(dx, dz);
-            if (distance < .00001) return;
-            this.axis.set(dz / distance, 0, -dx / distance);
-            Quat.fromAxisAngle(this.rotation, this.axis, distance / .5);
-            Quat.multiply(this.rotation, this.rotation, skin.rotation);
-            Quat.normalize(this.rotation, this.rotation);
-            roll.settling = .4;
-        } else {
-            // Ease back to a legible number as knockback ends and pursuit resumes.
-            const eye = this.axis.set(camera.node.position).subtract(ball.position);
-            const pitch = Math.atan2(Math.hypot(eye.x, eye.z), eye.y) * 180 / Math.PI;
-            const yaw = Math.atan2(eye.x, eye.z) * 180 / Math.PI;
-            const tilt = (ball.id % 5 - 2) * 6;
-            Quat.fromEuler(this.rotation, pitch - 8, yaw + tilt, tilt * .5);
-            if (roll.settling > 0) {
-                roll.settling = Math.max(0, roll.settling - dt);
-                Quat.slerp(this.rotation, skin.rotation, this.rotation, 1 - Math.exp(-13 * dt));
-            }
-        }
-        skin.setRotation(this.rotation);
     }
 
     private positionCue(origin: Readonly<Vec3>, shot: ShotController) {

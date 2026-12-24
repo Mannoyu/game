@@ -9,11 +9,11 @@ export class Panels {
     private opening?: Generator<void>;
     private panelScale = 1;
     private key = '';
-    private actions: { y: number, h: number, id: number, shop?: ShopAction, x?: number, width?: number }[] = [];
+    private actions: { y: number, h: number, id: number, dress?: boolean, shop?: ShopAction, x?: number, width?: number }[] = [];
 
     private photo = new SpriteFrame();
 
-    constructor(private hud: Hud, private art: TableArt) {}
+    constructor(private hud: Hud, private art: TableArt, private dress: () => void) {}
 
     dispose() { this.photo.destroy(); }
 
@@ -26,7 +26,8 @@ export class Panels {
             p.multiplyScalar(1 / this.panelScale);
             const action = this.actions.find(a => Math.abs(a.y - p.y) < a.h / 2 &&
                 Math.abs((a.x ?? 0) - p.x) < (a.width ?? 520) / 2);
-            if (action?.shop) game.shop(action.shop, action.id);
+            if (action?.dress) this.dress();
+            else if (action?.shop) game.shop(action.shop, action.id);
             else if (action) game.action(action.id);
         }
         return true;
@@ -36,7 +37,7 @@ export class Panels {
         const { phase, battle } = game;
         if (phase === 'play' && !this.panel) return;
         const { choices, levels } = battle.skills;
-        const key = [phase, this.hud.width, this.hud.height, battle.runId, battle.coins, battle.hp, game.wave, ...choices, ...levels].join('/');
+        const key = [phase, this.hud.width, this.hud.height, battle.runId, battle.coins, battle.hp, game.wave, game.style.fresh.size, ...choices, ...levels].join('/');
         if (key === this.key) {
             if (this.opening?.next().done) this.opening = undefined;
             return;
@@ -94,17 +95,22 @@ export class Panels {
             rect(g,0,y,498,92,16,primary ? '#efc681' : '#28494b');
             text(title,0,y,31,primary ? '#261e15' : '#fff1ce');
         };
+        const backY = 98 - top;
+        const dressX = phase === 'menu' ? 0 : -127;
+        this.actions.push({ id: 0, dress: true, x: dressX, y: backY, h: 86, width: 242 });
+        text('球房装扮',dressX,backY,28,'#eac88f');
+        if (game.style.fresh.size) disc(g,dressX+72,backY+10,6,'#ffac59');
         if (phase === 'menu') {
-            button(1,-211,'开始游戏',true);
+            button(1,top-527,'开始游戏',true);
             return;
         }
         if (phase === 'pause') {
             button(0,top-527,'继续游戏',true);
             button(1,top-631,'重新开始',false);
         } else button(1,top-527,'再来一局',true);
-        const backY = 98 - top;
-        this.actions.push({ id: 2, y: backY, h: 86, width: 498 });
-        text('返回主菜单',0,backY,29,'#eac88f');
+        rect(g,0,backY,2,32,1,'#435455');
+        this.actions.push({ id: 2, x:127, y:backY, h:86, width:242 });
+        text('返回主菜单',127,backY,28,'#eac88f');
     }
 
     private *shop(root: Node, g: Graphics, game: GameManager, entering: boolean) {
@@ -199,10 +205,14 @@ export class Panels {
             rect(g,right+190,y,180,68,13,reason ? '#223a40' : '#ffd184');
             ink(reason || '购买  ' + price + ' 金币',right+190,y,23,reason ? '#afc2be' : '#352311');
         }
-        if (!pending) this.actions.push({ id: 0, shop: 'next', y: actionY, h: 92, width: 588 });
-        rect(g,0,actionY-4,588,92,17,pending ? '#162c31' : '#946134');
-        rect(g,0,actionY,588,92,17,pending ? '#223a40' : '#ffce79');
-        ink(pending ? '请先分配强化点' : '进入第 ' + (wave+2) + ' 波',0,actionY,30,pending ? '#bdcdc6' : '#2a1a0f');
+        this.actions.push({ id:0, dress:true, x:-200, y:actionY, h:92, width:188 });
+        rect(g,-200,actionY,188,92,17,'#244447');
+        ink('球房装扮',-200,actionY,26,'#f5d294');
+        if (game.style.fresh.size) disc(g,-130,actionY+18,7,'#ffac59');
+        if (!pending) this.actions.push({ id: 0, shop: 'next', x:102, y:actionY, h:92, width:384 });
+        rect(g,102,actionY-4,384,92,17,pending ? '#162c31' : '#946134');
+        rect(g,102,actionY,384,92,17,pending ? '#223a40' : '#ffce79');
+        ink(pending ? '请先分配强化点' : '进入第 ' + (wave+2) + ' 波',102,actionY,30,pending ? '#bdcdc6' : '#2a1a0f');
     }
 
     private itemIcon(g: Graphics, id: number, x: number, y: number, tint: string) {

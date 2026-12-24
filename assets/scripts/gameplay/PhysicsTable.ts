@@ -1,5 +1,5 @@
 import { BoxCollider, Collider, ICollisionEvent, ITriggerEvent, Node, PhysicsMaterial, PhysicsSystem,
-    RigidBody, SphereCollider, Vec3 } from 'cc';
+    Quat, RigidBody, SphereCollider, Vec3 } from 'cc';
 import { distance, POCKET_RADIUS, STEP, TableGeometry } from './TableGeometry';
 
 export type Role = 'cue' | 'enemy' | 'split';
@@ -10,6 +10,7 @@ export class Ball {
     readonly body: RigidBody;
     readonly collider: SphereCollider;
     readonly previous = new Vec3();
+    readonly shell = new Quat();
     readonly incoming = new Vec3();
     readonly velocity = new Vec3();
     id = 0;
@@ -83,6 +84,8 @@ export class PhysicsTable {
     private readonly automatic = this.physics.autoSimulation;
     private nextId = 1;
     private accumulator = 0;
+    private readonly axis = new Vec3();
+    private readonly turn = new Quat();
 
     constructor(nodes: readonly Node[]) {
         this.geometry = new TableGeometry(nodes);
@@ -193,8 +196,22 @@ export class PhysicsTable {
             if (!ball.pocket && (Math.abs(pos.x) > 6.6 || Math.abs(pos.z) > 12.6)) {
                 ball.recovered = true;
                 this.respawn(ball);
-            }
+            } else this.roll(ball);
         }
+    }
+
+    // Integrate no-slip rotation per physics substep. The visual shell is independent
+    // of Bullet's locked angular velocity. Teleports go through place(), outside this path.
+    private roll(ball: Ball) {
+        const dx = ball.position.x - ball.previous.x;
+        const dz = ball.position.z - ball.previous.z;
+        const travel = Math.hypot(dx, dz);
+        if (travel < .000001) return;
+        this.axis.set(dz / travel, 0, -dx / travel);
+        const radius = ball.node.scale.x * .5;
+        Quat.fromAxisAngle(this.turn, this.axis, travel / radius);
+        Quat.multiply(ball.shell, this.turn, ball.shell);
+        Quat.normalize(ball.shell, ball.shell);
     }
 
     // Bullet's speculative contacts can change the angle depending on the substep phase.

@@ -4,6 +4,7 @@ import { ShotController } from './gameplay/ShotController';
 import { GameManager } from './core/GameManager';
 import { WaveManager } from './gameplay/WaveManager';
 import { Panels } from './ui/Panels';
+import { DressingRoom } from './ui/DressingRoom';
 import { Feedback } from './ui/Feedback';
 import { predict } from './gameplay/AimPredictor';
 import { Hud } from './ui/Hud';
@@ -27,6 +28,7 @@ export class TableGame extends Component {
     private clock = 0;
     private session!: GameManager;
     private panels!: Panels;
+    private room!: DressingRoom;
     private feedback!: Feedback;
 
     onLoad() {
@@ -55,8 +57,20 @@ export class TableGame extends Component {
         this.session = new GameManager(this.table, pool);
         this.rig.reset(this.cue);
         this.map = new MiniMap(this.hud, this.table.geometry);
-        this.panels = new Panels(this.hud, this.art);
+        this.art.dress(this.session.style.equipped);
+        this.room = new DressingRoom(this.hud, this.rig.camera, this.art, this.session, play => {
+            if (play) {
+                this.session.restart();
+                this.art.reset();
+                this.rig.reset(this.cue);
+            } else if (this.session.phase === 'menu') this.notifyPage('menu');
+        });
+        this.panels = new Panels(this.hud, this.art, () => this.room.open());
         this.feedback = new Feedback(this.hud);
+        if (sys.isBrowser && window.parent !== window && window.name === 'ragebreak:style') {
+            this.session.phase = 'menu';
+            this.room.open();
+        }
         this.ready = true;
         director.once(Director.EVENT_AFTER_DRAW, () => this.notifyPage('ready'));
         console.log('RageBreak ready', this.table.active.length, this.table.geometry.holes.length);
@@ -97,6 +111,10 @@ export class TableGame extends Component {
 
     private action(point: Vec2) {
         if (!this.ready || this.hidden) return true;
+        if (this.room.active) {
+            this.room.tap(point);
+            return true;
+        }
         if (this.session.phase === 'play') {
             const target = this.map.locate(this.hud.local(point));
             if (target) {
@@ -104,9 +122,10 @@ export class TableGame extends Component {
                 return true;
             }
         }
+        const previousPhase = this.session.phase;
         const previous = this.session.battle;
         const consumed = this.panels.tap(point, this.session);
-        if (this.session.phase === 'menu') this.notifyPage('menu');
+        if (previousPhase !== 'menu' && this.session.phase === 'menu') this.notifyPage('menu');
         if (previous !== this.session.battle) {
             this.art.reset();
             this.rig.reset(this.cue);
@@ -116,7 +135,12 @@ export class TableGame extends Component {
 
     update(dt: number) {
         if (!this.ready || this.hidden) return;
-        if (this.hud.resize()) this.shot.reset();
+        const resized = this.hud.resize();
+        if (resized) this.shot.reset();
+        if (this.room.active) {
+            this.room.update(dt, resized);
+            return;
+        }
 
         const session = this.session;
         this.clock += dt;
@@ -141,10 +165,10 @@ export class TableGame extends Component {
         this.hud.status(session, this.shot);
         for (const event of battle.events) {
             if (event.kind === 'hit' || event.kind === 'hurt') this.art.flash(event.target);
-            if (event.kind === 'sink') this.art.sink(event.point, event.number);
+            if (event.kind === 'sink') this.art.sink(event.point, event.number, event.target);
         }
         this.feedback.draw(dt, session, this.table.active);
-        this.art.update(dt, this.cue, this.shot, this.rig.camera);
+        this.art.update(dt, this.cue, this.shot);
         this.panels.draw(session);
     }
 }
