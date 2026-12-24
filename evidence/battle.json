@@ -1,0 +1,274 @@
+{
+  "fixtures": {
+    "black8": {
+      "value": [
+        7,
+        2,
+        3,
+        1
+      ],
+      "ok": true
+    },
+    "lossPriority": {
+      "value": [
+        "loss",
+        0,
+        1
+      ],
+      "ok": true
+    },
+    "safeRespawn": {
+      "value": [
+        4,
+        -2,
+        7
+      ],
+      "ok": true
+    },
+    "autonomous": {
+      "value": 0,
+      "ok": true
+    },
+    "transfer": {
+      "value": [
+        90,
+        93,
+        96,
+        100,
+        3
+      ],
+      "ok": true
+    },
+    "splitBank": {
+      "value": [
+        4,
+        70,
+        7
+      ],
+      "ok": true
+    },
+    "stop": {
+      "value": [
+        0,
+        5
+      ],
+      "ok": true
+    },
+    "magnetExplosion": {
+      "value": [
+        1,
+        22,
+        1
+      ],
+      "ok": true
+    },
+    "queued": {
+      "value": [
+        "choice",
+        1,
+        1,
+        [
+          0,
+          0,
+          0,
+          1
+        ]
+      ],
+      "ok": true
+    },
+    "freeze": {
+      "value": 0,
+      "ok": true
+    },
+    "full": {
+      "value": [
+        "play",
+        0,
+        1,
+        8
+      ],
+      "ok": true
+    },
+    "idle": {
+      "value": [
+        [
+          "loss",
+          0,
+          0,
+          9,
+          6,
+          5,
+          4192
+        ],
+        [
+          "loss",
+          0,
+          0,
+          10,
+          6,
+          5,
+          4192
+        ],
+        [
+          "loss",
+          0,
+          0,
+          11,
+          6,
+          5,
+          4192
+        ],
+        [
+          "loss",
+          0,
+          0,
+          12,
+          6,
+          5,
+          4192
+        ],
+        [
+          "loss",
+          0,
+          0,
+          13,
+          6,
+          5,
+          4192
+        ]
+      ],
+      "ok": true
+    }
+  },
+  "restart": [
+    [
+      "play",
+      5,
+      1,
+      0,
+      0,
+      0,
+      5,
+      true,
+      152,
+      11
+    ],
+    [
+      "play",
+      5,
+      1,
+      0,
+      0,
+      0,
+      5,
+      true,
+      162,
+      11
+    ],
+    [
+      "play",
+      5,
+      1,
+      0,
+      0,
+      0,
+      5,
+      true,
+      153,
+      11
+    ],
+    [
+      "play",
+      5,
+      1,
+      0,
+      0,
+      0,
+      5,
+      true,
+      152,
+      11
+    ],
+    [
+      "play",
+      5,
+      1,
+      0,
+      0,
+      0,
+      5,
+      true,
+      162,
+      11
+    ]
+  ],
+  "pick": [
+    "play",
+    1,
+    [
+      0,
+      1,
+      0,
+      0
+    ],
+    5
+  ],
+  "auto": {
+    "waves": [
+      [
+        1,
+        0,
+        5
+      ],
+      [
+        2,
+        5,
+        8
+      ],
+      [
+        3,
+        10,
+        11
+      ],
+      [
+        4,
+        16,
+        16
+      ],
+      [
+        5,
+        23,
+        21
+      ]
+    ],
+    "upgrades": [
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      3
+    ],
+    "events": {
+      "hit": 117,
+      "kill": 57,
+      "bank": 45,
+      "hurt": 6,
+      "sink": 4,
+      "blast": 1
+    },
+    "shots": 31,
+    "phase": "win",
+    "hp": 2,
+    "best": 12,
+    "level": 6,
+    "step": 28360,
+    "killed": 61,
+    "pocketed": 4,
+    "remaining": 0,
+    "active": 1
+  },
+  "pageErrors": []
+}

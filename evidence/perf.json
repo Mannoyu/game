@@ -1,0 +1,70 @@
+{
+  "chromium": "153.0.8010.12",
+  "viewport": {
+    "width": 420,
+    "height": 800
+  },
+  "samples": [
+    {
+      "optimized": 0,
+      "frames": 3552,
+      "fps": 59.17,
+      "p95": 16.8,
+      "slow": 8,
+      "draw": 83.0,
+      "triangles": 26546,
+      "peak": 56800000
+    },
+    {
+      "optimized": 1,
+      "frames": 3522,
+      "fps": 58.69,
+      "p95": 16.8,
+      "slow": 17,
+      "draw": 19.0,
+      "triangles": 26546,
+      "peak": 56800000
+    },
+    {
+      "optimized": 0,
+      "frames": 3400,
+      "fps": 56.65,
+      "p95": 33.3,
+      "slow": 41,
+      "draw": 83.0,
+      "triangles": 26546,
+      "peak": 56800000
+    },
+    {
+      "optimized": 1,
+      "frames": 3355,
+      "fps": 55.9,
+      "p95": 33.3,
+      "slow": 67,
+      "draw": 19,
+      "triangles": 26546,
+      "peak": 56800000
+    },
+    {
+      "optimized": 0,
+      "frames": 2869,
+      "fps": 47.81,
+      "p95": 33.4,
+      "slow": 192,
+      "draw": 83,
+      "triangles": 26546,
+      "peak": 56800000
+    },
+    {
+      "optimized": 1,
+      "frames": 3183,
+      "fps": 53.02,
+      "p95": 33.3,
+      "slow": 89,
+      "draw": 19,
+      "triangles": 26546,
+      "peak": 56800000
+    }
+  ],
+  "errors": []
+}
