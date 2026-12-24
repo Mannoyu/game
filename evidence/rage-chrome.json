@@ -1,0 +1,503 @@
+{
+  "platform": "Google Chrome 137.0.7151.69 via Playwright, Windows, local Web Mobile release, HTTP cache disabled. Before final change to Hud.resize.",
+  "units": "ready (ms) from game document navigation, transferSize in bytes. intro.paint = first-contentful-paint in ms. viewport = width, height, DPR. gameFps = director frame count / elapsed. fps, p95 and peak = browser rAF rate and gaps (ms) during idle, drag, shot and wave end.",
+  "before_4242a94": [
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        1920,
+        1080
+      ],
+      "ready": 2302,
+      "bytes": 4888947,
+      "game": {
+        "fps": 236,
+        "p95": 6,
+        "peak": 40,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        1920,
+        1080,
+        1
+      ],
+      "errors": []
+    },
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        1920,
+        1080
+      ],
+      "ready": 2136,
+      "bytes": 4888187,
+      "game": {
+        "fps": 238,
+        "p95": 6,
+        "peak": 23,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        1536,
+        864,
+        1.25
+      ],
+      "errors": []
+    },
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        780,
+        1688
+      ],
+      "ready": 2134,
+      "bytes": 4888187,
+      "game": {
+        "fps": 239,
+        "p95": 7,
+        "peak": 19,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        390,
+        844,
+        3
+      ],
+      "errors": []
+    }
+  ],
+  "initialShop": [
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        1600,
+        900
+      ],
+      "ready": 2403,
+      "bytes": 4888096,
+      "intro": {
+        "bytes": 221881,
+        "paint": null,
+        "resources": [
+          "crest.webp",
+          "title.webp",
+          "break.webp",
+          "crest.webp"
+        ]
+      },
+      "game": {
+        "gameFps": 60,
+        "phase": "shop",
+        "fps": 233,
+        "p95": 6,
+        "peak": 67,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        1920,
+        1080,
+        1
+      ],
+      "errors": []
+    },
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        1600,
+        900
+      ],
+      "ready": 2302,
+      "bytes": 4888096,
+      "intro": {
+        "bytes": 221881,
+        "paint": 40,
+        "resources": [
+          "crest.webp",
+          "title.webp",
+          "break.webp",
+          "crest.webp"
+        ]
+      },
+      "game": {
+        "gameFps": 60,
+        "phase": "shop",
+        "fps": 235,
+        "p95": 6,
+        "peak": 59,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        1536,
+        864,
+        1.25
+      ],
+      "errors": []
+    },
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        780,
+        1688
+      ],
+      "ready": 2291,
+      "bytes": 4888096,
+      "intro": {
+        "bytes": 221881,
+        "paint": 48,
+        "resources": [
+          "crest.webp",
+          "title.webp",
+          "break.webp",
+          "crest.webp"
+        ]
+      },
+      "game": {
+        "gameFps": 60,
+        "phase": "shop",
+        "fps": 236,
+        "p95": 6,
+        "peak": 50,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        390,
+        844,
+        3
+      ],
+      "errors": []
+    }
+  ],
+  "stagedShop": [
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        1600,
+        900
+      ],
+      "ready": 2265,
+      "bytes": 4888969,
+      "intro": {
+        "bytes": 223610,
+        "paint": 244,
+        "resources": [
+          "crest.webp",
+          "title.webp",
+          "break.webp",
+          "crest.webp"
+        ]
+      },
+      "game": {
+        "gameFps": 60,
+        "phase": "shop",
+        "fps": 237,
+        "p95": 6,
+        "peak": 32,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        1920,
+        1080,
+        1
+      ],
+      "errors": []
+    },
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        1600,
+        900
+      ],
+      "ready": 2127,
+      "bytes": 4888969,
+      "intro": {
+        "bytes": 223610,
+        "paint": 32,
+        "resources": [
+          "crest.webp",
+          "title.webp",
+          "break.webp",
+          "crest.webp"
+        ]
+      },
+      "game": {
+        "gameFps": 60,
+        "phase": "shop",
+        "fps": 237,
+        "p95": 6,
+        "peak": 21,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        1536,
+        864,
+        1.25
+      ],
+      "errors": []
+    },
+    {
+      "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Laptop GPU (0x00002D59) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": [
+        780,
+        1688
+      ],
+      "ready": 2131,
+      "bytes": 4888969,
+      "intro": {
+        "bytes": 223610,
+        "paint": 48,
+        "resources": [
+          "crest.webp",
+          "title.webp",
+          "break.webp",
+          "crest.webp"
+        ]
+      },
+      "game": {
+        "gameFps": 60,
+        "phase": "shop",
+        "fps": 239,
+        "p95": 6,
+        "peak": 20,
+        "shots": 1,
+        "errors": 0
+      },
+      "viewport": [
+        390,
+        844,
+        3
+      ],
+      "errors": []
+    }
+  ],
+  "wave1_to_2": "Mouse drag, then touchscreen shop selection, charge drink and next wave. Two rapid drags while rage active.",
+  "timeline": {
+    "begin": {
+      "wave": 1,
+      "phase": "play",
+      "count": 5,
+      "hp": 5,
+      "energy": 0,
+      "left": 0,
+      "canAim": true,
+      "shots": 0,
+      "xp": 0,
+      "coins": 0,
+      "pending": 0,
+      "skills": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "step": 65,
+      "moving": false,
+      "elapsed": 0
+    },
+    "aim": {
+      "wave": 1,
+      "phase": "play",
+      "count": 5,
+      "hp": 5,
+      "energy": 0,
+      "left": 0,
+      "canAim": true,
+      "shots": 0,
+      "xp": 0,
+      "coins": 0,
+      "pending": 0,
+      "skills": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "step": 177,
+      "moving": false,
+      "elapsed": 0
+    },
+    "hit": {
+      "wave": 1,
+      "phase": "play",
+      "count": 2,
+      "hp": 5,
+      "energy": 60,
+      "left": 0,
+      "canAim": false,
+      "shots": 1,
+      "xp": 3,
+      "coins": 3,
+      "pending": 0,
+      "skills": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "step": 242,
+      "moving": true,
+      "elapsed": 0.20416666666666689
+    },
+    "shop": {
+      "wave": 1,
+      "phase": "shop",
+      "count": 0,
+      "hp": 5,
+      "energy": 92,
+      "left": 0,
+      "canAim": false,
+      "shots": 1,
+      "xp": 5,
+      "coins": 5,
+      "pending": 1,
+      "skills": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "step": 385,
+      "moving": false,
+      "elapsed": 0.7999999999999984
+    },
+    "pick": {
+      "wave": 1,
+      "phase": "shop",
+      "count": 0,
+      "hp": 5,
+      "energy": 92,
+      "left": 0,
+      "canAim": false,
+      "shots": 1,
+      "xp": 5,
+      "coins": 5,
+      "pending": 0,
+      "skills": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "step": 385,
+      "moving": false,
+      "elapsed": 0.7999999999999984
+    },
+    "charge": {
+      "wave": 1,
+      "phase": "shop",
+      "count": 0,
+      "hp": 5,
+      "energy": 0,
+      "left": 4.5,
+      "canAim": false,
+      "shots": 1,
+      "xp": 5,
+      "coins": 0,
+      "pending": 0,
+      "skills": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "step": 385,
+      "moving": false,
+      "elapsed": 0.7999999999999984
+    },
+    "wave2": {
+      "wave": 2,
+      "phase": "play",
+      "count": 8,
+      "hp": 5,
+      "energy": 0,
+      "left": 4.216700000002979,
+      "canAim": true,
+      "shots": 1,
+      "xp": 5,
+      "coins": 0,
+      "pending": 0,
+      "skills": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "step": 397,
+      "moving": false,
+      "elapsed": 0.7999999999999984
+    },
+    "rapid": {
+      "wave": 2,
+      "phase": "play",
+      "count": 8,
+      "hp": 5,
+      "energy": 0,
+      "left": 3.5168000000119175,
+      "canAim": true,
+      "shots": 2,
+      "xp": 5,
+      "coins": 0,
+      "pending": 0,
+      "skills": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "step": 437,
+      "moving": true,
+      "elapsed": 0.05833333333333333
+    },
+    "rapid2": {
+      "wave": 2,
+      "phase": "play",
+      "count": 7,
+      "hp": 5,
+      "energy": 0,
+      "left": 3.066800000011916,
+      "canAim": true,
+      "shots": 3,
+      "xp": 6,
+      "coins": 1,
+      "pending": 0,
+      "skills": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "step": 463,
+      "moving": true,
+      "elapsed": 0.0375
+    },
+    "later": {
+      "wave": 2,
+      "phase": "play",
+      "count": 6,
+      "hp": 5,
+      "energy": 0,
+      "left": 0,
+      "canAim": true,
+      "shots": 3,
+      "xp": 7,
+      "coins": 2,
+      "pending": 0,
+      "skills": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "step": 1009,
+      "moving": true,
+      "elapsed": 2.3125000000000098
+    }
+  }
+}

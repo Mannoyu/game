@@ -1,0 +1,496 @@
+{
+  "platform": "Google Chrome 137.0.7151.69, Cocos 3.8.8 Web Mobile, Bullet 240 Hz. Before last HUD resize fix.",
+  "setup": {
+    "game": "LCG seed 128, nearest target, 24D/s, skill preference 0/2/3/1, buys recovery and damage, GameManager.update at 50 ms",
+    "cases": "controlled actor, contact, cooldown, rage and reward fixtures",
+    "clearance": "Cocos world transforms. 10 ball positions, 72 headings, 5 draw distances. Sample shaft every 0.05D using radius 0.16D. Heights 0.175 and 0.36D.",
+    "pockets": "normal enemy and cue at 24D/s from 2.5D toward each hole",
+    "matrix": "skill 0 split multiplier + count, 1 damage, 2 damage with four banks, 3 attraction direction just inside and outside radius"
+  },
+  "clearance": {
+    "tests": 3600,
+    "minClear": 0.03083124369316073,
+    "minLip": 0.025055574451729123,
+    "maxOffset": 2.2266822963392197e-15,
+    "worst": [
+      -5.49,
+      -4,
+      240,
+      0,
+      0.05
+    ]
+  },
+  "pockets": [
+    {
+      "pocket": 0,
+      "enemySinks": 1,
+      "xp": 2,
+      "hp": 4,
+      "reset": [
+        0,
+        0,
+        7
+      ],
+      "moving": false
+    },
+    {
+      "pocket": 1,
+      "enemySinks": 1,
+      "xp": 2,
+      "hp": 4,
+      "reset": [
+        0,
+        0,
+        7
+      ],
+      "moving": false
+    },
+    {
+      "pocket": 2,
+      "enemySinks": 1,
+      "xp": 2,
+      "hp": 4,
+      "reset": [
+        0,
+        0,
+        7
+      ],
+      "moving": false
+    },
+    {
+      "pocket": 3,
+      "enemySinks": 1,
+      "xp": 2,
+      "hp": 4,
+      "reset": [
+        0,
+        0,
+        7
+      ],
+      "moving": false
+    },
+    {
+      "pocket": 4,
+      "enemySinks": 1,
+      "xp": 2,
+      "hp": 4,
+      "reset": [
+        0,
+        0,
+        7
+      ],
+      "moving": false
+    },
+    {
+      "pocket": 5,
+      "enemySinks": 1,
+      "xp": 2,
+      "hp": 4,
+      "reset": [
+        0,
+        0,
+        7
+      ],
+      "moving": false
+    }
+  ],
+  "matrix": [
+    {
+      "skill": 0,
+      "rank": 1,
+      "value": 0.5,
+      "expected": 0.5,
+      "pass": true
+    },
+    {
+      "skill": 0,
+      "rank": 2,
+      "value": 0.65,
+      "expected": 0.65,
+      "pass": true
+    },
+    {
+      "skill": 0,
+      "rank": 3,
+      "value": 0.8,
+      "expected": 0.8,
+      "pass": true
+    },
+    {
+      "skill": 1,
+      "rank": 1,
+      "value": 8,
+      "expected": 8,
+      "pass": true
+    },
+    {
+      "skill": 1,
+      "rank": 2,
+      "value": 12,
+      "expected": 12,
+      "pass": true
+    },
+    {
+      "skill": 1,
+      "rank": 3,
+      "value": 16,
+      "expected": 16,
+      "pass": true
+    },
+    {
+      "skill": 2,
+      "rank": 1,
+      "value": 30,
+      "expected": 30,
+      "pass": true
+    },
+    {
+      "skill": 2,
+      "rank": 2,
+      "value": 36,
+      "expected": 36,
+      "pass": true
+    },
+    {
+      "skill": 2,
+      "rank": 3,
+      "value": 42,
+      "expected": 42,
+      "pass": true
+    },
+    {
+      "skill": 3,
+      "rank": 1,
+      "value": 1.5,
+      "expected": 1.5,
+      "pass": true
+    },
+    {
+      "skill": 3,
+      "rank": 2,
+      "value": 1.8,
+      "expected": 1.8,
+      "pass": true
+    },
+    {
+      "skill": 3,
+      "rank": 3,
+      "value": 2.1,
+      "expected": 2.1,
+      "pass": true
+    }
+  ],
+  "cases": {
+    "black8": {
+      "value": [
+        7,
+        2,
+        3,
+        1
+      ],
+      "ok": true
+    },
+    "lossPriority": {
+      "value": [
+        "loss",
+        0,
+        1
+      ],
+      "ok": true
+    },
+    "safeRespawn": {
+      "value": [
+        4,
+        -2,
+        7
+      ],
+      "ok": true
+    },
+    "autonomous": {
+      "value": 0,
+      "ok": true
+    },
+    "transfer": {
+      "value": [
+        90,
+        93,
+        96,
+        100,
+        3
+      ],
+      "ok": true
+    },
+    "splitBank": {
+      "value": [
+        4,
+        70,
+        7
+      ],
+      "ok": true
+    },
+    "stop": {
+      "value": [
+        0,
+        5
+      ],
+      "ok": true
+    },
+    "magnetExplosion": {
+      "value": [
+        1,
+        22,
+        1
+      ],
+      "ok": true
+    },
+    "queued": {
+      "value": [
+        "shop",
+        2,
+        1,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    "shopFreeze": {
+      "value": 0,
+      "ok": true
+    },
+    "spendFirst": {
+      "value": "shop",
+      "ok": true
+    },
+    "singleClaim": {
+      "value": [
+        "shop",
+        1,
+        [
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      "ok": true
+    },
+    "reject": {
+      "value": [
+        5,
+        2
+      ],
+      "ok": true
+    },
+    "buyOnce": {
+      "value": [
+        4,
+        14
+      ],
+      "ok": true
+    },
+    "buyAll": {
+      "value": [
+        1,
+        43,
+        0
+      ],
+      "ok": true
+    },
+    "next": {
+      "value": [
+        "play",
+        8,
+        1
+      ],
+      "ok": true
+    },
+    "full": {
+      "value": 0,
+      "ok": true
+    },
+    "normalAim": {
+      "value": [
+        24,
+        "play",
+        0
+      ],
+      "ok": true
+    },
+    "hitMeter": {
+      "value": [
+        96,
+        0
+      ],
+      "ok": true
+    },
+    "trigger": {
+      "value": [
+        0,
+        4.5,
+        true
+      ],
+      "ok": true
+    },
+    "slowAim": {
+      "value": 4,
+      "ok": true
+    },
+    "paused": {
+      "value": 4.4,
+      "ok": true
+    },
+    "rapid": {
+      "value": 3,
+      "ok": true
+    },
+    "noFreeRefill": {
+      "value": [
+        0,
+        4.1000000000000005
+      ],
+      "ok": true
+    },
+    "expired": {
+      "value": [
+        0,
+        0
+      ],
+      "ok": true
+    },
+    "locked": {
+      "value": false,
+      "ok": true
+    },
+    "earlyRetake": {
+      "value": [
+        true,
+        true
+      ],
+      "ok": true
+    },
+    "retakeOnce": {
+      "value": [
+        2,
+        15.819450378417969,
+        0
+      ],
+      "ok": true
+    },
+    "cleave": {
+      "value": [
+        2,
+        2,
+        2,
+        10,
+        32
+      ],
+      "ok": true
+    },
+    "idle": {
+      "value": [
+        [
+          "loss",
+          0,
+          0,
+          14,
+          6,
+          5,
+          2356
+        ],
+        [
+          "loss",
+          0,
+          0,
+          15,
+          6,
+          5,
+          2356
+        ],
+        [
+          "loss",
+          0,
+          0,
+          16,
+          6,
+          5,
+          2356
+        ],
+        [
+          "loss",
+          0,
+          0,
+          17,
+          6,
+          5,
+          2356
+        ],
+        [
+          "loss",
+          0,
+          0,
+          18,
+          6,
+          5,
+          2356
+        ]
+      ],
+      "ok": true
+    }
+  },
+  "game": {
+    "waves": [
+      [
+        1,
+        0,
+        5
+      ],
+      [
+        2,
+        2,
+        8
+      ],
+      [
+        3,
+        9,
+        11
+      ],
+      [
+        4,
+        17,
+        16
+      ],
+      [
+        5,
+        27,
+        21
+      ]
+    ],
+    "upgrades": [
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3
+    ],
+    "events": {
+      "hit": 86,
+      "blast": 38,
+      "kill": 59,
+      "hurt": 2,
+      "bank": 13,
+      "sink": 2
+    },
+    "shots": 36,
+    "phase": "win",
+    "hp": 5,
+    "best": 7,
+    "level": 6,
+    "step": 4171,
+    "killed": 61,
+    "pocketed": 2,
+    "remaining": 0,
+    "active": 1
+  }
+}
