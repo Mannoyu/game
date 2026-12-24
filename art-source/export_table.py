@@ -55,6 +55,10 @@ for obj, surface in parts:
 mesh = bpy.data.meshes.new('Table')
 mesh.from_pydata(positions, [], faces)
 mesh.update()
+# Share normals along bevels and pocket arcs. Keep sharp edges on planar panels.
+for face in mesh.polygons:
+    face.use_smooth = True
+mesh.set_sharp_from_angle(angle=radians(49))
 uv = mesh.uv_layers.new(name='Surface')
 for poly, surface in zip(mesh.polygons, ids):
     for index in poly.loop_indices:

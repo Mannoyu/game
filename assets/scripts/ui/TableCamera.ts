@@ -10,6 +10,7 @@ export class TableCamera {
     private desired = this.yaw;
     private lift = 0;
     private wasMoving = false;
+    private edgeLift = 0;
     private readonly anchor = new Vec3();
     private readonly eye = new Vec3();
     private readonly focus = new Vec3();
@@ -25,7 +26,7 @@ export class TableCamera {
 
     reset(cue: Ball) {
         this.yaw = this.desired = OPENING_YAW;
-        this.lift = 0;
+        this.lift = this.edgeLift = 0;
         this.wasMoving = false;
         this.anchor.set(cue.position);
         this.update(0, cue, false, false);
@@ -54,7 +55,11 @@ export class TableCamera {
         else Vec3.lerp(this.anchor, this.anchor, cue.position, 1 - Math.exp(-15 * dt));
         this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
         const portrait = Math.min(1, .62 / aspect);
-        const pitch = (34 + 17 * this.lift) * DEG;
+        // A raised butt would hide the contact point if viewed along the shaft.
+        const gap = Math.min(6 - Math.abs(cue.position.x), 12 - Math.abs(cue.position.z));
+        const nearRail = Math.min(1, Math.max(0, (1.34 - gap) / .84));
+        this.edgeLift += (nearRail - this.edgeLift) * (1 - Math.exp(-12 * dt));
+        const pitch = (34 + Math.max(17 * this.lift, 28 * this.edgeLift)) * DEG;
         const distance = 13.8 + portrait * 3.6 + this.lift * 5;
         const lead = (1.53 + portrait * .62) * (1 - .74 * this.lift);
         Vec3.scaleAndAdd(this.focus, this.anchor, this.forward, lead);

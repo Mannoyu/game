@@ -17,6 +17,9 @@ CCProgram club-vs %{
   out vec3 worldNormal;
   out vec3 localNormal;
   out float surface;
+  #if CUE_SURFACE
+    out vec2 cueUV;
+  #endif
 
   vec4 vert () {
     vec4 position;
@@ -26,6 +29,9 @@ CCProgram club-vs %{
     worldPos = (model * position).xyz;
     worldNormal = mat3(model) * a_normal;
     localNormal = a_normal;
+    #if CUE_SURFACE
+      cueUV = a_texCoord;
+    #endif
     surface = floor(a_texCoord.x * 16.0);
     return cc_matViewProj * vec4(worldPos, 1.0);
   }
@@ -38,6 +44,9 @@ CCProgram club-fs %{
   in vec3 worldNormal;
   in vec3 localNormal;
   in float surface;
+  #if CUE_SURFACE
+    in vec2 cueUV;
+  #endif
   uniform sampler2D surfaceMap;
   uniform Finish {
     vec4 tint;
@@ -128,7 +137,16 @@ CCProgram club-fs %{
     vec3 n = normalize(worldNormal);
     vec3 eye = normalize(cc_cameraPos.xyz-worldPos);
     vec3 ray = reflect(-eye,n);
-    #if BALL_SURFACE
+    #if CUE_SURFACE
+      vec3 base = texture(surfaceMap, cueUV).rgb;
+      float broad = max(dot(n,normalize(vec3(-.48,1.,.34))),0.);
+      float edge = pow(1.-abs(dot(eye,n)),3.);
+      float spec = stripLight(ray,vec3(.35,1.,-.86),vec2(.51,.18));
+      spec += .72*stripLight(ray,vec3(-1.,.49,.08),vec2(.29,.38));
+      vec3 finish = base*(.36+.49*broad+.24*max(0.,n.y));
+      finish += vec3(1.,.87,.66)*(.47*spec+.10*edge);
+      return vec4(finish,1.);
+    #elif BALL_SURFACE
       return vec4(lacquer(n,eye,ray),1.);
     #else
       return vec4(tableFinish(n,eye,ray),1.);

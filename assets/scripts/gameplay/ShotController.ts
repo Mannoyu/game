@@ -1,17 +1,27 @@
 import { Camera, EventTouch, geometry, input, Input, screen, Vec2, Vec3 } from 'cc';
 
+const STROKE = .055;
+const FOCUS = 3;
+const SLOW_RATE = .15;
+
 export class ShotController {
     finger: number | null = null;
     readonly direction = new Vec3();
     power = 0;
     private duration = 0;
+    private stroke = 0;
+    contact = false;
+
+    get striking() { return this.stroke > 0; }
+    get drawPower() { return this.striking ? this.power * (1 - (1 - this.stroke / STROKE) ** 2) : this.power; }
+    get focus() { return this.finger === null ? 0 : Math.max(0, FOCUS - this.duration); }
     private readonly origin = new Vec2();
     private readonly anchor = new Vec3();
     private readonly pull = new Vec2();
     private readonly ray = new geometry.Ray();
 
     constructor(private camera: Camera, private cue: () => Readonly<Vec3>, private canAim: () => boolean,
-        private fire: (impulse: Vec3) => void, private ui: (point: Vec2) => boolean) {}
+        private claim: () => void, private fire: (impulse: Vec3) => void, private ui: (point: Vec2) => boolean) {}
 
     enable() {
         input.on(Input.EventType.TOUCH_START, this.begin, this);
@@ -30,9 +40,22 @@ export class ShotController {
 
     simulationTime(dt: number) {
         if (this.finger === null) return dt;
-        const slow = Math.min(dt, Math.max(0, 3 - this.duration));
+        const slow = Math.min(dt, this.focus);
         this.duration += dt;
-        return dt - slow * 0.85;
+        return dt - slow * (1 - SLOW_RATE);
+    }
+
+    // Commit the impulse on the frame where the tip reaches the ball.
+    updateStroke(dt: number) {
+        this.contact = false;
+        if (!this.striking) return;
+        this.stroke = Math.max(0, this.stroke - dt);
+        if (this.striking) return;
+        if (this.canAim()) {
+            this.contact = true;
+            this.fire(this.direction.clone().multiplyScalar(this.power * 24));
+        }
+        this.power = 0;
     }
 
     private project(point: Vec2) {
@@ -41,11 +64,9 @@ export class ShotController {
     }
 
     private begin(e: EventTouch) {
-        if (this.finger !== null || this.ui(e.getLocation()) || !this.canAim()) return;
+        if (this.striking || this.finger !== null || this.ui(e.getLocation()) || !this.canAim()) return;
         this.finger = e.getID();
         this.origin.set(e.getLocation());
-        // Anchor the gesture to the projected cue, even if the finger starts elsewhere.
-        this.camera.worldToScreen(this.cue(), this.anchor);
         this.duration = 0;
     }
 
@@ -54,6 +75,14 @@ export class ShotController {
         const point = e.getLocation();
         const { width, height } = screen.windowSize;
         const fraction = Vec2.distance(point, this.origin) / Math.min(width, height);
+        if (fraction < .02) {
+            this.power = 0;
+            return;
+        }
+        if (!this.power) {
+            this.claim();
+            this.camera.worldToScreen(this.cue(), this.anchor);
+        }
         // Keep the ray below the horizon on long upward drags. Scaling the entire
         // screen-space line preserves its direction through the cue centre.
         const dx = point.x - this.origin.x;
@@ -63,15 +92,15 @@ export class ShotController {
         this.direction.set(this.cue()).subtract(this.project(this.pull));
         this.direction.y = 0;
         this.direction.normalize();
-        this.power = fraction < 0.02 ? 0 : Math.min(1, fraction * 4);
+        this.power = Math.min(1, fraction * 4);
     }
 
     private release(e: EventTouch) {
         if (e.getID() !== this.finger) return;
         this.drag(e);
-        const power = this.power;
-        this.reset();
-        if (power && this.canAim()) this.fire(this.direction.clone().multiplyScalar(power * 24));
+        this.finger = null;
+        if (this.power && this.canAim()) this.stroke = STROKE;
+        else this.reset();
     }
 
     private cancelTouch(e: EventTouch) {
@@ -80,7 +109,7 @@ export class ShotController {
 
     reset() {
         this.finger = null;
-        this.power = 0;
-        this.duration = 0;
+        this.power = this.duration = this.stroke = 0;
+        this.contact = false;
     }
 }

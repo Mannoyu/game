@@ -1,4 +1,6 @@
 import { Camera, Canvas, Color, Graphics, Label, Layers, Node, screen, Rect, Sprite, SpriteFrame, Texture2D, UITransform, Vec2, Vec3, view } from 'cc';
+import type { GameManager } from '../core/GameManager';
+import type { ShotController } from '../gameplay/ShotController';
 import { PREVIEW } from 'cc/env';
 import { AimSegment } from '../gameplay/AimPredictor';
 import { Ball } from '../gameplay/PhysicsTable';
@@ -60,6 +62,8 @@ export class Hud {
     private readonly level: Label;
     private readonly hint: Label;
     private readonly combo: Label;
+    private readonly upgrade: Label;
+    private readonly focus: Label;
     private readonly temp = new Vec3();
     private size = new Vec2();
     private scale = 1;
@@ -88,7 +92,9 @@ export class Hud {
         this.shade = layer(this.root, 'Overlay').addComponent(Graphics);
         this.header = layer(this.root, 'Status').addComponent(Graphics);
         this.level = label(this.root, 'Level', 19, '#ffdc8f');
-        this.hint = label(this.root, 'Guide', 25);
+        this.hint = label(this.root, 'Guide', 24);
+        this.upgrade = label(this.root, 'Upgrades', 26, '#23170e');
+        this.focus = label(this.root, 'Focus', 23, '#94ffe5');
         this.combo = label(this.root, 'Combo', 32, '#ffd17b');
         this.hint.enableOutline = true;
         this.hint.outlineColor = color('#05251e');
@@ -105,6 +111,8 @@ export class Hud {
         this.header.node.setSiblingIndex(-1);
         this.level.node.setSiblingIndex(-1);
         this.hint.node.setSiblingIndex(-1);
+        this.upgrade.node.setSiblingIndex(-1);
+        this.focus.node.setSiblingIndex(-1);
     }
 
     private frame(x: number, y: number, w: number, h: number) {
@@ -182,11 +190,23 @@ export class Hud {
 
     get top() { return this.height/2 - 80; }
 
-    status(hp: number, wave: number, level: number, xp: number, combo: number, hint: string, power: number,
-        remaining = 6, levels = [0,0,0,0]) {
+    isUpgrade(point: Vec2) {
+        return this.upgrade.node.active && Math.abs(point.x - 212) < 108 && Math.abs(point.y + this.top - 10) < 57;
+    }
+
+    status(game: GameManager, shot: ShotController) {
+        const battle = game.battle;
+        const { hp, level, xp, combo, moving, shotId } = battle;
+        const { levels, pending } = battle.skills;
+        const wave = game.wave + 1;
+        const remaining = game.pool.count;
+        const power = Math.round(shot.power * 100);
+        const focus = Math.ceil(shot.focus * 10);
+        const aiming = shot.finger !== null || shot.striking;
+        const ready = game.canAim && !shot.striking;
         const top = this.top;
         const bottom = -top;
-        const info = [hp, wave, level, xp, combo, hint, Math.round(power * 100), remaining, ...levels].join('/');
+        const info = [hp, wave, level, xp, combo, moving, shotId, ready, aiming, power, focus, remaining, pending, ...levels].join('/');
         if (info === this.last) return;
         this.last = info;
         const g = this.header;
@@ -207,31 +227,43 @@ export class Hud {
             if (i < hp) rect(g,x,top + 12,23,6,2,'#ff7062');
         }
         if (xp > 0) rect(g,-186 + 40 * xp / 15,top - 21.5,80 * xp / 15,5,2,'#5bebc5');
+        this.combo.node.setPosition(0,top - 119);
+        this.combo.fontSize = combo >= 5 ? 44 : 34;
+        this.combo.lineHeight = combo >= 5 ? 56 : 44;
+        this.combo.string = combo > 1 && moving && !aiming ? combo + '  连击' : '';
         this.badges.forEach((badge, i) => {
-            badge.node.active = power === 0;
-            if (power) return;
-            const x = (i - 1.5) * 128;
-            badge.node.setPosition(x,bottom + 6);
-            badge.color = color(levels[i] ? '#ffffff' : '#9caaaf');
-            for (let j = -1; j <= 1; j++) disc(g,x + j * 15,bottom - 51,4,j + 1 < levels[i] ? '#ffda77' : '#49605e');
+            badge.node.active = !aiming;
+            if (aiming) return;
+            const x = (i - 1.5) * 99 - (pending ? 118 : 0);
+            badge.node.setScale(.76,.76,1);
+            badge.node.setPosition(x,bottom + 10);
+            badge.color = color(levels[i] ? '#ffffff' : '#93a3a4');
+            for (let j = -1; j <= 1; j++) disc(g,x + j * 13,bottom - 37,3.5,j + 1 < levels[i] ? '#ffda77' : '#49605e');
         });
-        for (const sign of [-1,1]) {
-            rect(g,sign * 294,bottom + 6,74,2,1,'#967546');
-            disc(g,sign * 256,bottom + 6,4,'#e9be7c');
+        this.upgrade.node.active = !!pending && !aiming;
+        if (this.upgrade.node.active) {
+            rect(g,212,bottom + 10,202,82,18,'#946233');
+            rect(g,212,bottom + 13,198,76,16,'#ffcf79');
+            this.upgrade.node.setPosition(212,bottom + 13);
+            this.upgrade.string = '强化  × ' + pending;
         }
-        this.hint.node.setPosition(0,bottom + 92);
-        this.hint.string = power ? '力度   ' + Math.round(power * 100) + '%' : hint;
-        this.combo.node.setPosition(0,top - 123);
-        this.combo.fontSize = combo >= 5 ? 44 : 32;
-        this.combo.lineHeight = combo >= 5 ? 54 : 42;
-        this.combo.string = combo > 1 && !hint && !power ? combo + '  连击' : '';
-        if (power) {
-            this.hint.node.setPosition(0,bottom + 26);
-            rect(g,0,bottom + 6,472,96,18,'#0b1d22');
-            rect(g,0,bottom - 10,422,18,9,'#906b36');
-            rect(g,0,bottom - 10,418,14,7,'#06141b');
-            rect(g,207 * (power - 1),bottom - 10,414 * power,10,5,power > .88 ? '#ffc75b' : '#6dfac2');
+        this.focus.node.active = aiming;
+        if (aiming) {
+            rect(g,0,bottom + 26,584,128,22,'#071a20ec');
+            this.focus.node.setPosition(-116,bottom + 51);
+            this.focus.string = focus ? '子弹时间  ×0.15' : '常速';
+            this.hint.node.setPosition(125,bottom + 51);
+            this.hint.color = color('#ffe4ac');
+            this.hint.string = shot.striking ? '出杆' : (power ? '松手击球  ' + power + '%' : '后拉蓄力');
+            rect(g,0,bottom + 9,508,14,7,'#284448');
+            if (power) rect(g,254 * (power / 100 - 1),bottom + 9,508 * power / 100,14,7,power > 88 ? '#ffc75b' : '#6dfac2');
+            if (focus) rect(g,254 * (focus / 30 - 1),bottom - 13,508 * focus / 30,4,2,'#65ebcd');
+            return;
         }
+        this.hint.node.setPosition(0,bottom + 103);
+        this.hint.color = color(ready ? '#a3ffdf' : '#ffdba3');
+        const message = moving ? '可接杆  ·  拖动瞄准' : '可以击球';
+        this.hint.string = !shotId ? '向后拖动击球  ·  点小地图转向' : ready ? message : moving ? '滚动中' : '';
     }
 
     isPause(point: Vec2) { return Math.hypot(point.x - 295, point.y - this.top) <= 46; }
@@ -243,7 +275,7 @@ export class Hud {
         if (!path.length) {
             const pos = this.project(cue.position, this.temp);
             const r = radius + 9 + 2 * Math.sin(time*3);
-            g.strokeColor = color('#ffdf90bc');
+            g.strokeColor = color('#97ffdfed');
             g.lineWidth = 2.5;
             for (let i=0; i<4; i++) {
                 const a = Math.PI/2*i + Math.PI/4;

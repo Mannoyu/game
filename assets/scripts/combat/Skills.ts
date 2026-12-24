@@ -16,8 +16,14 @@ export class Skills {
         return skills[id].values[this.levels[id] - 1] || 0;
     }
 
+    grant() {
+        const remaining = skills.reduce((sum, skill, i) => sum + skill.values.length - this.levels[i], 0);
+        this.pending = Math.min(remaining, this.pending + 1);
+    }
+
     offer() {
         if (!this.pending) return false;
+        if (this.choices.length) return true;
         const pool = skills.map((_, i) => i).filter(i => this.levels[i] < skills[i].values.length);
         if (!pool.length) {
             this.pending = 0;

@@ -11,7 +11,7 @@ export class GameManager {
     wave = 0;
     battle!: Battle;
     private runId = 0;
-    private cleared = false;
+    private impact = 0;
     private lock = 0;
 
     constructor(private table: PhysicsTable, readonly pool: WaveManager) {
@@ -22,57 +22,62 @@ export class GameManager {
     private restart() {
         this.battle = new Battle(++this.runId, this.table, this.pool);
         this.wave = 0;
-        this.cleared = false;
+        this.impact = 0;
         this.pool.reset();
         this.pool.spawn(0);
         this.phase = 'play';
         this.lock = .28;
     }
 
-    get canAim() { return this.phase === 'play' && !this.battle.moving && !this.lock; }
+    get canAim() {
+        return this.phase === 'play' && !this.lock && (!this.battle.moving || this.battle.canRetake);
+    }
 
     fire(impulse: Vec3) {
-        if (this.canAim) this.battle.fire(impulse);
+        if (!this.canAim) return;
+        this.battle.retake();
+        this.impact = 0;
+        this.battle.fire(impulse);
+    }
+
+    openSkills() {
+        if (this.phase !== 'play' || this.lock || !this.battle.skills.offer()) return;
+        this.phase = 'choice';
+        this.lock = .18;
     }
 
     action(id: number) {
         if (this.lock) return;
         if (this.phase === 'choice') {
-            if (!this.battle.skills.choose(id)) return;
-            this.settle();
+            if (id !== -1 && !this.battle.skills.choose(id)) return;
+            this.phase = 'play';
         } else if (this.phase === 'play') this.phase = 'pause';
         else if (this.phase === 'pause' && id === 0) this.phase = 'play';
         else this.restart();
-        this.lock = .28;
+        this.lock = .18;
     }
 
     update(realTime: number, simulationTime: number) {
         this.lock = Math.max(0, this.lock - realTime);
         if (this.phase !== 'play') return;
         const battle = this.battle;
-        this.table.advance(simulationTime, battle.before, battle.after);
-        if (battle.hp <= 0 || (!battle.moving && (!this.pool.count || battle.skills.pending))) this.settle();
-    }
-
-    private settle() {
-        const battle = this.battle;
+        const firstEvent = battle.events.length;
+        const slow = Math.min(this.impact, realTime);
+        this.impact -= slow;
+        this.table.advance(Math.max(simulationTime - .78 * slow, simulationTime * .22), battle.before, battle.after);
+        for (let i = firstEvent; i < battle.events.length; i++) {
+            const kind = battle.events[i].kind;
+            if (kind === 'kill' || kind === 'sink') this.impact = .065;
+        }
         if (battle.hp <= 0) this.phase = 'loss';
-        else if (!this.pool.count && this.wave === waves.length - 1) this.phase = 'win';
-        else {
-            if (!this.pool.count && !this.cleared) {
-                this.cleared = true;
-                battle.skills.pending++;
-            }
-            if (battle.skills.offer()) this.phase = 'choice';
+        else if (!battle.moving && !this.pool.count) {
+            if (this.wave === waves.length - 1) this.phase = 'win';
             else {
-                if (this.cleared) {
-                    battle.hp = Math.min(5, battle.hp + 1);
-                    this.pool.spawn(++this.wave);
-                }
-                this.cleared = false;
-                this.phase = 'play';
+                battle.skills.grant();
+                battle.hp = Math.min(5, battle.hp + 1);
+                this.pool.spawn(++this.wave);
             }
         }
-        this.lock = .28;
+        if (this.phase !== 'play') this.lock = .28;
     }
 }

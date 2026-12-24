@@ -11,6 +11,7 @@ export class Feedback {
     private free: Label[] = [];
     private trail: Vec3[] = [];
     private run = -1;
+    private shot = 0;
     private point = new Vec3();
 
     constructor(private hud: Hud) {}
@@ -37,14 +38,27 @@ export class Feedback {
             while (this.bursts.length) this.release(0);
             this.trail.length = 0;
         }
+        if (this.shot !== battle.shotId) {
+            this.shot = battle.shotId;
+            this.trail.length = 0;
+        }
         const hud = this.hud;
         const g = hud.effects;
         g.clear();
         for (const event of battle.events) {
+            if (event.kind === 'hit') {
+                const recent = this.bursts.find(b => b.event.kind === 'hit' && b.event.target === event.target && b.age < .18);
+                if (recent) {
+                    recent.event.value += event.value;
+                    recent.text.string = '−' + recent.event.value;
+                    continue;
+                }
+            }
             if (this.bursts.length === 22) this.release(0);
             const text = this.take();
             text.color = color(event.kind === 'hurt' ? '#ff8272' : event.kind === 'hit' ? '#fffaf0' : '#ffd072');
-            if (event.kind === 'sink') text.string = 'SUNK!  +' + event.value;
+            if (event.kind === 'sink') text.string = '处决  +' + event.value;
+            else if (event.kind === 'kill') text.string = '+' + event.value;
             else if (event.kind === 'hit' || event.kind === 'hurt') text.string = '−' + event.value;
             else text.string = '';
             this.bursts.push({ event, text, age: 0 });
@@ -58,7 +72,7 @@ export class Feedback {
         for (let i = 1; i < this.trail.length - 1; i++) {
             const p = hud.project(this.trail[i],this.point);
             if (!hud.visible(p)) continue;
-            disc(g,p.x,p.y,i * (battle.combo >= 10 ? 1.25 : .8),battle.combo >= 10 ? '#ffc2547f' : '#c7ffe555');
+            disc(g,p.x,p.y,i * (battle.combo >= 2 ? 1.25 : .8),battle.combo >= 2 ? '#ffc2547f' : '#c7ffe555');
         }
         for (const ball of active) {
             if (ball.role !== 'enemy') continue;
@@ -91,18 +105,30 @@ export class Feedback {
             if (!text.node.active) continue;
             const diameter = hud.diameter(p.z);
             const xLimit = hud.width/2 - 64;
-            text.node.setPosition(Math.min(xLimit,Math.max(-xLimit,p.x)),p.y + 22 + t * 62);
+            text.node.setPosition(Math.min(xLimit,Math.max(-xLimit,p.x)),p.y + (event.kind === 'kill' ? 66 : 22) + t * 62);
             const scale = Math.min(1.25, (1-t)*4, .85+Math.sin(t*Math.PI)*.4);
             text.node.setScale(scale,scale,1);
-            if (event.kind === 'blast') disc(g,p.x,p.y,diameter*event.value*Math.sqrt(t),'#ffbd5d',8*(1-t));
+            if (event.kind === 'blast') {
+                const radius = diameter * event.value * Math.sqrt(t);
+                disc(g,p.x,p.y,radius,'#ffca6114');
+                disc(g,p.x,p.y,radius,'#ffde8cbd',6*(1-t));
+            }
             if (event.kind === 'sink') disc(g,p.x,p.y,diameter*.5*(1-t),'#ffeaba',3);
             if (event.kind === 'hurt') disc(g,p.x,p.y,diameter*(.6+t),'#ff6544',6*(1-t));
             if (t > .58 || event.kind === 'hurt') continue;
-            const count = battle.combo >= 20 ? 14 : 7;
+            const burstKill = event.kind === 'kill' || event.kind === 'sink';
+            const count = burstKill ? 12 : 6;
             for (let j=0; j<count; j++) {
                 const angle = Math.PI*2*j/count + event.stepId;
                 const r = (24 + (j%4)*10) * Math.sqrt(t*2);
-                disc(g,p.x+r*Math.sin(angle),p.y+r*Math.cos(angle),4.5-6*t,j%2 ? '#ffd489' : '#fffadd');
+                const dx = Math.sin(angle);
+                const dy = Math.cos(angle);
+                const tail = r * (burstKill ? .56 + .7 * t : .86);
+                g.strokeColor = color(j%2 ? '#ffbb51' : '#fffadd');
+                g.lineWidth = 5 - 7*t;
+                g.moveTo(p.x+tail*dx,p.y+tail*dy);
+                g.lineTo(p.x+r*dx,p.y+r*dy);
+                g.stroke();
             }
         }
     }

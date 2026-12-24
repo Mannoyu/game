@@ -1,5 +1,6 @@
-import { Camera, Color, EffectAsset, Material, Mesh, MeshRenderer, Node, primitives, resources, Texture2D,
+import { Camera, Color, EffectAsset, game, Game, Material, Mesh, MeshRenderer, Node, primitives, resources, Texture2D,
     utils, Vec3, Vec4 } from 'cc';
+import { EDITOR } from 'cc/env';
 import { Ball } from '../gameplay/PhysicsTable';
 import { ShotController } from '../gameplay/ShotController';
 
@@ -9,6 +10,20 @@ function load<T extends Mesh | Texture2D | EffectAsset>(path: string, type: new 
         else resolve(asset);
     }));
 }
+
+function loadTable() {
+    return Promise.all([
+        load('ClubSurface', EffectAsset), load('Table/Table', Mesh), load('Ball/Ball', Mesh), load('Cue/Cue', Mesh),
+        ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal'].map(name => load(name + '/texture', Texture2D)),
+    ] as const);
+}
+
+// Use the splash interval for mesh reads, texture decode and GPU upload.
+let opening: ReturnType<typeof loadTable> | undefined;
+if (!EDITOR) game.once(Game.EVENT_GAME_INITED, () => {
+    opening = loadTable();
+    opening.catch(() => { opening = undefined; });
+});
 
 function child(parent: Node, name: string) {
     const node = new Node(name);
@@ -20,7 +35,7 @@ export class TableArt {
     private materials: Material[] = [];
     private paint: Material[] = [];
     atlas!: Texture2D;
-    detail!: Texture2D;
+    private photo?: Promise<Texture2D>;
     private sphere!: Mesh;
     private plane = utils.createMesh(primitives.plane({ width: 1, length: 1, widthSegments: 1, lengthSegments: 1 }));
     private shade!: Material;
@@ -30,9 +45,7 @@ export class TableArt {
     private stick!: Node;
     private shadow = new Map<Ball, Node>();
     private visual = new Map<Ball, MeshRenderer>();
-    private lastPower = 0;
-    private follow = 0;
-    private aimOrigin = new Vec3();
+    private readonly tip = new Vec3();
     private assets: (Mesh | Texture2D | EffectAsset)[] = [];
     private readonly spin = new Map<Ball, number>();
     private readonly angles = new Vec3();
@@ -40,14 +53,11 @@ export class TableArt {
     constructor(private root: Node) {}
 
     async init() {
-        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, detail] = await Promise.all([
-            load('ClubSurface', EffectAsset), load('Table/Table', Mesh), load('Ball/Ball', Mesh), load('Cue/Cue', Mesh),
-            ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal', 'Detail'].map(name => load(name + '/texture', Texture2D)),
-        ] as const);
+        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas] = await (opening ?? loadTable());
+        opening = undefined;
         if (!this.root.isValid) return;
-        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, detail];
+        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas];
         this.atlas = atlas;
-        this.detail = detail;
         this.white = new Material();
         this.white.initialize({ effectName: 'builtin-unlit' });
         this.white.setProperty('mainColor', new Color(255,241,190));
@@ -79,8 +89,28 @@ export class TableArt {
             this.paint.push(paint);
         }
         this.stick = child(this.root, 'Maple');
-        this.render(this.stick, cue, this.material(maple));
+        const varnish = new Material();
+        varnish.initialize({ effectAsset: surface, defines: { CUE_SURFACE: true } });
+        varnish.setProperty('surfaceMap', maple);
+        this.materials.push(varnish);
+        this.render(this.stick, cue, varnish);
         this.stick.active = false;
+    }
+
+    detail() {
+        if (!this.photo) {
+            this.photo = load('Detail/texture', Texture2D).then(texture => {
+                if (this.root.isValid) {
+                    texture.addRef();
+                    this.assets.push(texture);
+                }
+                return texture;
+            }).catch(error => {
+                this.photo = undefined;
+                throw error;
+            });
+        }
+        return this.photo;
     }
 
     private material(texture: Texture2D, alpha = false, instanced = false) {
@@ -139,12 +169,12 @@ export class TableArt {
     }
 
     reset() {
-        this.follow = this.lastPower = 0;
+        this.stick.active = false;
         for (const item of this.sinks) item.renderer.node.active = false;
         this.flashing.clear();
     }
 
-    update(dt: number, cue: Ball, shot: ShotController, moving: boolean, camera: Camera) {
+    update(dt: number, cue: Ball, shot: ShotController, camera: Camera) {
         for (const [ball, remaining] of this.flashing) {
             if (remaining > dt) this.flashing.set(ball, remaining-dt);
             else {
@@ -177,20 +207,27 @@ export class TableArt {
             const tilt = (ball.id % 5 - 2) * 8;
             skin.setRotationFromEuler(pitch - 8 + spin, yaw + tilt, tilt * .5);
         }
-        if (shot.power) {
-            this.aimOrigin.set(cue.position);
-            this.lastPower = shot.power;
-            this.follow = 0;
-            this.stick.setRotationFromEuler(7, Math.atan2(shot.direction.x, shot.direction.z) * 180 / Math.PI, 0);
-        } else if (this.lastPower && moving) {
-            this.follow += dt;
-            if (this.follow > .11) this.lastPower = 0;
-        } else this.lastPower = 0;
-        this.stick.active = this.lastPower > 0;
-        if (this.stick.active) {
-            const pull = .52 + (.2 + this.lastPower * 1.8) * Math.max(0, 1 - this.follow / .075);
-            this.stick.setPosition(this.aimOrigin.x - shot.direction.x * pull, .08, this.aimOrigin.z - shot.direction.z * pull);
-        }
+        this.stick.active = !!shot.power || shot.contact;
+        if (this.stick.active) this.positionCue(cue.position, shot);
+    }
+
+    private positionCue(origin: Readonly<Vec3>, shot: ShotController) {
+        const dx = -shot.direction.x;
+        const dz = -shot.direction.z;
+        // Inflate the 12 x 24 playing field's rails by the butt radius. The highest
+        // lip in Royal.blend is 0.36 above ball centre. Lift the entire draw axis.
+        const radius = .16;
+        const side = dx ? (6 - radius - Math.sign(dx) * origin.x) / Math.abs(dx) : Infinity;
+        const end = dz ? (12 - radius - Math.sign(dz) * origin.z) / Math.abs(dz) : Infinity;
+        const distance = Math.max(0, Math.min(side, end));
+        // Cushion nose is 0.175 high. The brass and leather sit farther out.
+        const pitch = Math.max(.085, Math.atan2(.175 + radius + .025, distance),
+            Math.atan2(.36 + radius + .025, distance + .24));
+        const pull = .5 + 1.22 * shot.drawPower;
+        const reach = pull * Math.cos(pitch);
+        this.tip.set(origin.x + dx * reach, origin.y + pull * Math.sin(pitch), origin.z + dz * reach);
+        this.stick.setRotationFromEuler(pitch * 180 / Math.PI, Math.atan2(-dx, -dz) * 180 / Math.PI, 0);
+        this.stick.setPosition(this.tip);
     }
 
     dispose() {

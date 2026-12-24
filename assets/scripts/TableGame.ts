@@ -37,7 +37,7 @@ export class TableGame extends Component {
         this.hud = new Hud(scene, camera);
         this.art = new TableArt(this.node);
         this.shot = new ShotController(camera, () => this.cue.position, () => this.ready && !this.hidden && this.session.canAim,
-            impulse => this.session.fire(impulse), p => this.action(p));
+            () => this.session.battle.retake(), impulse => this.session.fire(impulse), p => this.action(p));
     }
 
     async start() {
@@ -50,7 +50,7 @@ export class TableGame extends Component {
         this.session = new GameManager(this.table, pool);
         this.rig.reset(this.cue);
         this.map = new MiniMap(this.hud, this.table.geometry);
-        this.panels = new Panels(this.hud, this.art.detail);
+        this.panels = new Panels(this.hud, this.art);
         this.feedback = new Feedback(this.hud);
         this.ready = true;
         console.log('RageBreak ready', this.table.active.length, this.table.geometry.holes.length);
@@ -109,23 +109,22 @@ export class TableGame extends Component {
         session.update(dt, this.shot.simulationTime(dt));
         const battle = session.battle;
         if (session.phase !== 'play') this.shot.reset();
-        const locked = this.shot.finger !== null || session.phase !== 'play';
+        else this.shot.updateStroke(dt);
+        const locked = this.shot.finger !== null || this.shot.striking || this.shot.contact || session.phase !== 'play';
         this.rig.update(dt, this.cue, battle.moving, locked);
-        const path = session.canAim && this.shot.power ? predict(this.table.geometry, this.cue.position,
+        const path = session.canAim && !this.shot.striking && this.shot.power ? predict(this.table.geometry, this.cue.position,
             this.shot.direction, this.table.active.filter(b => b !== this.cue).map(b => b.position)) : [];
-        if (session.canAim) this.hud.guide(path, this.cue, this.clock);
+        if (session.canAim && !this.shot.striking) this.hud.guide(path, this.cue, this.clock);
         else this.hud.clearAim();
         this.map.draw(this.table.active, this.cue, this.rig.forward, path);
-        const tip = !battle.shotId && session.phase === 'play' ? '向后拖动击球  ·  点小地图转向' : '';
-        this.hud.status(battle.hp, session.wave + 1, battle.level, battle.xp, battle.combo, tip,
-            this.shot.power, session.pool.count, battle.skills.levels);
+        this.hud.status(session, this.shot);
         for (const event of battle.events) {
             if (event.kind === 'hit' || event.kind === 'hurt') this.art.flash(event.target);
             if (event.kind === 'sink') this.art.sink(event.point, event.number);
         }
-        const visualDt = session.phase === 'pause' ? 0 : dt;
+        const visualDt = session.phase === 'pause' || session.phase === 'choice' ? 0 : dt;
         this.feedback.draw(visualDt, session, this.table.active);
-        this.art.update(visualDt, this.cue, this.shot, battle.moving, this.rig.camera);
+        this.art.update(visualDt, this.cue, this.shot, this.rig.camera);
         this.panels.draw(session);
     }
 }

@@ -1,4 +1,5 @@
-import { Graphics, Node, Sprite, SpriteFrame, Texture2D, UITransform, Vec2 } from 'cc';
+import { Graphics, Node, Sprite, SpriteFrame, UITransform, Vec2 } from 'cc';
+import { TableArt } from './TableArt';
 import { skills } from '../../config/Rules';
 import { GameManager } from '../core/GameManager';
 import { color, Hud, label, layer, rect } from './Hud';
@@ -10,17 +11,16 @@ export class Panels {
 
     private photo = new SpriteFrame();
 
-    constructor(private hud: Hud, detail: Texture2D) {
-        this.photo.texture = detail;
-    }
+    constructor(private hud: Hud, private art: TableArt) {}
 
     dispose() { this.photo.destroy(); }
 
     tap(point: Vec2, game: GameManager) {
         const p = this.hud.local(point);
         if (game.phase === 'play') {
-            if (!this.hud.isPause(p)) return Math.abs(p.y) > this.hud.top - 61;
-            game.action(0);
+            if (game.battle.skills.pending && this.hud.isUpgrade(p)) game.openSkills();
+            else if (this.hud.isPause(p)) game.action(0);
+            else return Math.abs(p.y) > this.hud.top - 61;
         } else {
             if (Math.abs(p.x) > 264) return true;
             const action = this.actions.find(a => Math.abs(a.y - p.y) < a.h / 2);
@@ -31,10 +31,12 @@ export class Panels {
 
     draw(game: GameManager) {
         const { phase, battle } = game;
+        if (phase === 'play' && !this.panel) return;
         const { choices, levels } = battle.skills;
         const key = [phase, this.hud.height, battle.runId, ...choices, ...levels].join('/');
         if (key === this.key) return;
         this.panel?.destroy();
+        this.panel = undefined;
         this.actions.length = 0;
         this.key = key;
         if (phase === 'play') return;
@@ -45,7 +47,7 @@ export class Panels {
             l.node.setPosition(x, y);
             l.string = str;
         };
-        const height = phase === 'choice' ? 252 + choices.length * 152 : 728;
+        const height = phase === 'choice' ? 298 + choices.length * 152 : 728;
         const top = height / 2;
         g.fillColor = color('#02090ccb');
         g.rect(-4096,-this.hud.height,8192,this.hud.height * 2);
@@ -73,13 +75,19 @@ export class Panels {
                 text('Lv.' + (rank+1),196,y+23,22);
                 text(skill.description(skill.values[rank]),48,y-24,21,'#ece5d7');
             });
-            const bonus = game.pool.count === 0 && battle.hp < 5 ? '   ·   下一波生命 +1' : '';
-            text('剩余选择  × ' + battle.skills.pending + bonus,0,-top+49,23,'#ddbc82');
+            const y = -top + 68;
+            this.actions.push({ id: -1, y, h: 92 });
+            rect(g,0,y,520,82,16,'#254346');
+            text('稍后再选    ·    已存 ' + battle.skills.pending + ' 次',0,y,26,'#ffe0a4');
             return;
         }
         const photo = layer(root,'Detail').addComponent(Sprite);
         photo.sizeMode = Sprite.SizeMode.CUSTOM;
-        photo.spriteFrame = this.photo;
+        this.art.detail().then(texture => {
+            if (!photo.isValid || !this.photo.isValid) return;
+            if (!this.photo.texture) this.photo.texture = texture;
+            photo.spriteFrame = this.photo;
+        }).catch(error => console.warn('Detail',error));
         photo.node.getComponent(UITransform)!.setContentSize(506,204);
         photo.node.setPosition(0,77);
         text('击杀 ' + battle.killed + '    进袋 ' + battle.pocketed + '    最高连击 ' + battle.best,0,-77,26);

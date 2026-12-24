@@ -32,6 +32,8 @@ export class Battle {
     moving = false;
     private invincible = 0;
     private elapsed = 0;
+    private clearTime = 0;
+    private rally = false;
     private quiet = 0;
     private steer = new Vec3();
     private deaths = new Set<Ball>();
@@ -45,11 +47,17 @@ export class Battle {
             source, target: ball.id, point: (ball.pocket || ball.position).clone(), value, number: ball.number });
     }
 
+    get canRetake() { return this.rally && this.pool.count > 0; }
+
+    retake() {
+        if (this.canRetake) this.stop();
+    }
+
     fire(impulse: Vec3) {
         if (this.moving) return;
         this.shotId++;
         this.moving = true;
-        this.elapsed = this.quiet = this.combo = 0;
+        this.elapsed = this.quiet = this.clearTime = this.combo = 0;
         this.skills.splitUsed = false;
         this.pool.cue.body.clearState();
         this.pool.cue.body.applyImpulse(impulse);
@@ -138,19 +146,32 @@ export class Battle {
         const source = forward >= reverse ? a : b;
         const target = source === a ? b : a;
         const damage = Math.round(10 * Math.min(2, Math.max(.25, speed / 12)) * scale);
-        if (!damage) return;
+        if (!damage || target.hp <= 0) return;
         target.depth = source.role === 'enemy' ? source.depth + 1 : 0;
         target.multiplier = scale;
         this.damage(source, target, damage);
-        // Once the defeated ball disappears, retain forward motion for the next impact.
-        if (target.hp <= 0 && source.role !== 'enemy' && !source.pocket) {
-            source.velocity.set(source.incoming).multiplyScalar(.83);
-            source.body.setLinearVelocity(source.velocity);
-        }
         this.combo++;
+        if (target.hp <= 0 && source.role !== 'enemy' && !source.pocket) {
+            source.velocity.set(source.incoming).multiplyScalar(.94);
+            source.body.setLinearVelocity(source.velocity);
+            if (source === this.pool.cue && speed >= 12 && !target.pocket) this.cleave(target);
+        }
         this.best = Math.max(this.best, this.combo);
         if (source === this.pool.cue && this.skills.split && !this.skills.splitUsed) {
             this.skills.splitUsed = this.splitPending = true;
+        }
+    }
+
+    // A fast direct kill splashes once. Splash kills never start another wave.
+    private cleave(target: Ball) {
+        const radius = this.combo >= 2 ? 2.15 : 1.75;
+        const damage = this.combo >= 2 ? 10 : 6;
+        this.event('blast', target, radius);
+        for (const other of this.table.active) {
+            if (other.role !== 'enemy' || other.hp <= 0 || other.pocket) continue;
+            if (distance(other.position, target.position) > radius) continue;
+            this.damage(target, other, damage);
+            if (other.hp <= 0) this.combo++;
         }
     }
 
@@ -174,7 +195,7 @@ export class Battle {
         if (this.xp >= 15) {
             this.level++;
             this.xp -= 15;
-            this.skills.pending++;
+            this.skills.grant();
         }
         this.event(ball.pocket ? 'sink' : 'kill', ball, amount);
         this.pool.recycle(ball);
@@ -214,13 +235,16 @@ export class Battle {
         if (this.moving) {
             this.elapsed += STEP;
             this.quiet = quiet ? this.quiet + STEP : 0;
-            if (this.quiet + 1e-8 >= .2 || this.elapsed + 1e-8 >= 4 || foul || cue.recovered || this.hp <= 0) this.stop();
+            if (this.elapsed >= .32 && (cue.velocity.length() <= 7 || this.elapsed >= 1.5)) this.rally = true;
+            if (!this.pool.count) this.clearTime += STEP;
+            if (this.quiet + 1e-8 >= .2 || this.elapsed + 1e-8 >= 4 || this.clearTime >= .42 ||
+                foul || cue.recovered || this.hp <= 0) this.stop();
         }
-        return this.hp > 0 && (this.moving || this.pool.count > 0 && !this.skills.pending);
+        return this.hp > 0 && (this.moving || this.pool.count > 0);
     };
 
     private stop() {
-        this.moving = false;
+        this.moving = this.rally = false;
         this.skills.banks = 0;
         this.pool.cue.body.clearState();
         this.pool.cue.velocity.set(0,0,0);
