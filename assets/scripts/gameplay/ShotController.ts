@@ -6,10 +6,11 @@ export class ShotController {
     power = 0;
     private duration = 0;
     private readonly origin = new Vec2();
-    private readonly start = new Vec3();
+    private readonly anchor = new Vec3();
+    private readonly pull = new Vec2();
     private readonly ray = new geometry.Ray();
 
-    constructor(private camera: Camera, private canAim: () => boolean,
+    constructor(private camera: Camera, private cue: () => Readonly<Vec3>, private canAim: () => boolean,
         private fire: (impulse: Vec3) => void, private ui: (point: Vec2) => boolean) {}
 
     enable() {
@@ -43,7 +44,8 @@ export class ShotController {
         if (this.finger !== null || this.ui(e.getLocation()) || !this.canAim()) return;
         this.finger = e.getID();
         this.origin.set(e.getLocation());
-        this.start.set(this.project(this.origin));
+        // Anchor the gesture to the projected cue, even if the finger starts elsewhere.
+        this.camera.worldToScreen(this.cue(), this.anchor);
         this.duration = 0;
     }
 
@@ -52,7 +54,13 @@ export class ShotController {
         const point = e.getLocation();
         const { width, height } = screen.windowSize;
         const fraction = Vec2.distance(point, this.origin) / Math.min(width, height);
-        this.direction.set(this.start).subtract(this.project(point));
+        // Keep the ray below the horizon on long upward drags. Scaling the entire
+        // screen-space line preserves its direction through the cue centre.
+        const dx = point.x - this.origin.x;
+        const dy = point.y - this.origin.y;
+        const scale = Math.min(1, height * .38 / Math.max(1, Math.hypot(dx,dy)));
+        this.pull.set(this.anchor.x + dx * scale, this.anchor.y + dy * scale);
+        this.direction.set(this.cue()).subtract(this.project(this.pull));
         this.direction.y = 0;
         this.direction.normalize();
         this.power = fraction < 0.02 ? 0 : Math.min(1, fraction * 4);

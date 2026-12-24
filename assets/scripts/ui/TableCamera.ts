@@ -1,0 +1,69 @@
+import { Camera, screen, Vec3 } from 'cc';
+import { Ball } from '../gameplay/PhysicsTable';
+
+const DEG = Math.PI / 180;
+const OPENING_YAW = 35 * DEG;
+
+/** World units are ball diameters. Orbit the cue, never the screen centre. */
+export class TableCamera {
+    private yaw = OPENING_YAW;
+    private desired = this.yaw;
+    private lift = 0;
+    private wasMoving = false;
+    private readonly anchor = new Vec3();
+    private readonly eye = new Vec3();
+    private readonly focus = new Vec3();
+    readonly forward = new Vec3();
+    private aspect = 0;
+
+    constructor(readonly camera: Camera) {
+        camera.projection = Camera.ProjectionType.PERSPECTIVE;
+        camera.fovAxis = Camera.FOVAxis.VERTICAL;
+        camera.near = .12;
+        camera.far = 100;
+    }
+
+    reset(cue: Ball) {
+        this.yaw = this.desired = OPENING_YAW;
+        this.lift = 0;
+        this.wasMoving = false;
+        this.anchor.set(cue.position);
+        this.update(0, cue, false, false);
+    }
+
+    face(cue: Ball, x: number, z: number) {
+        const dx = cue.position.x - x;
+        const dz = cue.position.z - z;
+        if (dx*dx + dz*dz > .16) this.desired = Math.atan2(dx, dz);
+    }
+
+    update(dt: number, cue: Ball, moving: boolean, locked: boolean) {
+        const { width, height } = screen.windowSize;
+        const aspect = width / Math.max(1, height);
+        if (locked && aspect === this.aspect) return;
+        this.aspect = aspect;
+        if (!moving && this.wasMoving) {
+            // After a bank, look back into the table instead of out past the rail.
+            this.face(cue, 0, 0);
+        }
+        this.wasMoving = moving;
+        const delta = this.desired - this.yaw;
+        this.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-7 * dt));
+        this.lift += ((moving ? 1 : 0) - this.lift) * (1 - Math.exp(-5 * dt));
+        if (Vec3.distance(this.anchor, cue.position) > 4) this.anchor.set(cue.position);
+        else Vec3.lerp(this.anchor, this.anchor, cue.position, 1 - Math.exp(-15 * dt));
+        this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        const portrait = Math.min(1, .62 / aspect);
+        const pitch = (34 + 17 * this.lift) * DEG;
+        const distance = 13.8 + portrait * 3.6 + this.lift * 5;
+        const lead = (1.53 + portrait * .62) * (1 - .74 * this.lift);
+        Vec3.scaleAndAdd(this.focus, this.anchor, this.forward, lead);
+        Vec3.scaleAndAdd(this.eye, this.focus, this.forward, -distance * Math.cos(pitch));
+        this.eye.y = distance * Math.sin(pitch);
+        this.camera.fov = 25 + portrait * 14;
+        this.camera.node.setPosition(this.eye);
+        this.camera.node.lookAt(this.focus);
+        // Input, target rings and minimap must observe the same pose this frame.
+        this.camera.camera.update();
+    }
+}

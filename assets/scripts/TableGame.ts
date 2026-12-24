@@ -7,6 +7,8 @@ import { Panels } from './ui/Panels';
 import { Feedback } from './ui/Feedback';
 import { predict } from './gameplay/AimPredictor';
 import { Hud } from './ui/Hud';
+import { TableCamera } from './ui/TableCamera';
+import { MiniMap } from './ui/MiniMap';
 import { TableArt } from './ui/TableArt';
 
 const { ccclass } = _decorator;
@@ -18,6 +20,8 @@ export class TableGame extends Component {
     private cue!: Ball;
     private shot!: ShotController;
     private hud!: Hud;
+    private rig!: TableCamera;
+    private map!: MiniMap;
     private ready = false;
     private hidden = false;
     private clock = 0;
@@ -29,9 +33,10 @@ export class TableGame extends Component {
         const scene = this.node.scene;
         const camera = scene.getComponentInChildren(Camera)!;
         this.table = new PhysicsTable(scene.children);
+        this.rig = new TableCamera(camera);
         this.hud = new Hud(scene, camera);
         this.art = new TableArt(this.node);
-        this.shot = new ShotController(camera, () => this.ready && !this.hidden && this.session.canAim,
+        this.shot = new ShotController(camera, () => this.cue.position, () => this.ready && !this.hidden && this.session.canAim,
             impulse => this.session.fire(impulse), p => this.action(p));
     }
 
@@ -43,6 +48,8 @@ export class TableGame extends Component {
         const pool = new WaveManager(this.table, this.art, this.node);
         this.cue = pool.cue;
         this.session = new GameManager(this.table, pool);
+        this.rig.reset(this.cue);
+        this.map = new MiniMap(this.hud, this.table.geometry);
         this.panels = new Panels(this.hud, this.art.detail);
         this.feedback = new Feedback(this.hud);
         this.ready = true;
@@ -78,9 +85,19 @@ export class TableGame extends Component {
 
     private action(point: Vec2) {
         if (!this.ready || this.hidden) return true;
+        if (this.session.phase === 'play') {
+            const target = this.map.locate(this.hud.local(point));
+            if (target) {
+                if (this.session.canAim) this.rig.face(this.cue, target.x, target.z);
+                return true;
+            }
+        }
         const previous = this.session.battle;
         const consumed = this.panels.tap(point, this.session);
-        if (previous !== this.session.battle) this.art.reset();
+        if (previous !== this.session.battle) {
+            this.art.reset();
+            this.rig.reset(this.cue);
+        }
         return consumed;
     }
 
@@ -92,12 +109,14 @@ export class TableGame extends Component {
         session.update(dt, this.shot.simulationTime(dt));
         const battle = session.battle;
         if (session.phase !== 'play') this.shot.reset();
-        if (session.canAim) {
-            const path = this.shot.power ? predict(this.table.geometry, this.cue.position, this.shot.direction,
-                this.table.active.filter(b => b !== this.cue).map(b => b.position)) : [];
-            this.hud.guide(path, this.cue, this.clock);
-        } else this.hud.clearAim();
-        const tip = !battle.shotId && session.phase === 'play' ? '向后拖动，松手击球' : '';
+        const locked = this.shot.finger !== null || session.phase !== 'play';
+        this.rig.update(dt, this.cue, battle.moving, locked);
+        const path = session.canAim && this.shot.power ? predict(this.table.geometry, this.cue.position,
+            this.shot.direction, this.table.active.filter(b => b !== this.cue).map(b => b.position)) : [];
+        if (session.canAim) this.hud.guide(path, this.cue, this.clock);
+        else this.hud.clearAim();
+        this.map.draw(this.table.active, this.cue, this.rig.forward, path);
+        const tip = !battle.shotId && session.phase === 'play' ? '向后拖动击球  ·  点小地图转向' : '';
         this.hud.status(battle.hp, session.wave + 1, battle.level, battle.xp, battle.combo, tip,
             this.shot.power, session.pool.count, battle.skills.levels);
         for (const event of battle.events) {
@@ -106,7 +125,7 @@ export class TableGame extends Component {
         }
         const visualDt = session.phase === 'pause' ? 0 : dt;
         this.feedback.draw(visualDt, session, this.table.active);
-        this.art.update(visualDt, this.cue, this.shot, battle.moving);
+        this.art.update(visualDt, this.cue, this.shot, battle.moving, this.rig.camera);
         this.panels.draw(session);
     }
 }

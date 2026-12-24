@@ -1,4 +1,5 @@
 import { Camera, Canvas, Color, Graphics, Label, Layers, Node, screen, Rect, Sprite, SpriteFrame, Texture2D, UITransform, Vec2, Vec3, view } from 'cc';
+import { PREVIEW } from 'cc/env';
 import { AimSegment } from '../gameplay/AimPredictor';
 import { Ball } from '../gameplay/PhysicsTable';
 
@@ -64,6 +65,8 @@ export class Hud {
     private scale = 1;
     private last = '';
     height = 1280;
+    width = 720;
+    private readonly shade: Graphics;
 
     constructor(scene: Node, private camera: Camera) {
         camera.visibility &= ~Layers.Enum.UI_2D;
@@ -82,6 +85,7 @@ export class Hud {
         this.root = layer(canvasNode, 'HUD');
         this.aim = layer(this.root, 'Aim').addComponent(Graphics);
         this.effects = layer(this.root, 'Effects').addComponent(Graphics);
+        this.shade = layer(this.root, 'Overlay').addComponent(Graphics);
         this.header = layer(this.root, 'Status').addComponent(Graphics);
         this.level = label(this.root, 'Level', 19, '#ffdc8f');
         this.hint = label(this.root, 'Guide', 25);
@@ -135,9 +139,19 @@ export class Hud {
         this.height = visible.height / unit;
         this.scale = this.height / height;
         this.root.setScale(unit, unit, unit);
-        this.camera.node.setRotationFromEuler(-62, 0, 0);
-        this.camera.node.setPosition(0, 30, 30 * Math.tan(28 * Math.PI / 180) + .2);
-        this.camera.orthoHeight = Math.max(this.height * 8.04 / 720, this.height * 12.5 / (this.height - 292));
+        // The editor can centre a 720 px preview canvas inside a narrower browser.
+        const clipped = PREVIEW && typeof window !== 'undefined' ? window.innerWidth * window.devicePixelRatio : width;
+        this.width = Math.min(width, clipped) * this.scale;
+        this.shade.clear();
+        for (const sign of [-1,1]) {
+            for (let i = 0; i < 40; i++) {
+                const alpha = Math.round(234 * (1 - i / 40) ** 1.25);
+                const hex = ('0' + alpha.toString(16)).slice(-2);
+                this.shade.fillColor = color('#031116' + hex);
+                this.shade.rect(-this.width / 2, sign * (this.height/2 - (i+.5)*7) - 3.6, this.width, 7);
+                this.shade.fill();
+            }
+        }
         this.last = '';
         return true;
     }
@@ -147,14 +161,26 @@ export class Hud {
     }
 
     project(p: Readonly<Vec3>, out = new Vec3()) {
+        const depth = this.depth(p);
         this.camera.worldToScreen(p, out);
-        out.set((out.x - this.size.x / 2) * this.scale, (out.y - this.size.y / 2) * this.scale, 0);
+        out.set((out.x - this.size.x / 2) * this.scale, (out.y - this.size.y / 2) * this.scale, depth);
         return out;
     }
 
-    get unit() { return this.height / (2 * this.camera.orthoHeight); }
+    depth(p: Readonly<Vec3>) {
+        const { forward, position } = this.camera.node;
+        return (p.x-position.x)*forward.x + (p.y-position.y)*forward.y + (p.z-position.z)*forward.z;
+    }
 
-    get top() { return Math.min(this.height / 2 - 70, this.unit * 12.5 + 83); }
+    diameter(depth: number) {
+        return this.height / (2 * Math.tan(this.camera.fov * Math.PI / 360) * Math.max(1, depth));
+    }
+
+    visible(p: Vec3) {
+        return p.z > 1 && Math.abs(p.x) < this.width/2 + 64 && Math.abs(p.y) < this.height/2 + 64;
+    }
+
+    get top() { return this.height/2 - 80; }
 
     status(hp: number, wave: number, level: number, xp: number, combo: number, hint: string, power: number,
         remaining = 6, levels = [0,0,0,0]) {
@@ -193,9 +219,9 @@ export class Hud {
             rect(g,sign * 294,bottom + 6,74,2,1,'#967546');
             disc(g,sign * 256,bottom + 6,4,'#e9be7c');
         }
-        this.hint.node.setPosition(0,-this.unit * 9.13);
+        this.hint.node.setPosition(0,bottom + 92);
         this.hint.string = power ? '力度   ' + Math.round(power * 100) + '%' : hint;
-        this.combo.node.setPosition(0,this.unit * 8.8);
+        this.combo.node.setPosition(0,top - 123);
         this.combo.fontSize = combo >= 5 ? 44 : 32;
         this.combo.lineHeight = combo >= 5 ? 54 : 42;
         this.combo.string = combo > 1 && !hint && !power ? combo + '  连击' : '';
@@ -213,27 +239,37 @@ export class Hud {
     guide(path: AimSegment[], cue: Ball, time: number) {
         const g = this.aim;
         g.clear();
-        const radius = this.unit * .5;
+        const radius = this.diameter(this.depth(cue.position)) * .5;
         if (!path.length) {
             const pos = this.project(cue.position, this.temp);
-            disc(g, pos.x, pos.y, radius + 7 + 2 * Math.sin(time * 4), '#ffdc86', 2.3);
+            const r = radius + 9 + 2 * Math.sin(time*3);
+            g.strokeColor = color('#ffdf90bc');
+            g.lineWidth = 2.5;
+            for (let i=0; i<4; i++) {
+                const a = Math.PI/2*i + Math.PI/4;
+                g.arc(pos.x,pos.y,r,a-.175,a+.175,true);
+                g.stroke();
+            }
             return;
         }
         for (const segment of path) {
-            const a = this.project(segment.start);
-            const b = this.project(segment.end);
-            const length = Vec3.distance(a, b);
-            for (let i = radius + 3; i < length - 3; i += 16) {
-                const p = Vec3.lerp(this.temp, a, b, i / length);
-                disc(g, p.x, p.y, 3.5, '#fff9de');
+            const length = Vec3.distance(segment.start,segment.end);
+            const stop = segment.kind === 'ball' ? .5 : .08;
+            for (let i = segment === path[0] ? .62 : .16; i < length - stop; i += .22) {
+                const p = Vec3.lerp(this.temp,segment.start,segment.end,i / length);
+                this.project(p,p);
+                if (this.visible(p)) disc(g,p.x,p.y,Math.min(5,this.diameter(p.z)*.035),'#fff8ddb8');
             }
+            const b = this.project(segment.end);
+            if (!this.visible(b)) continue;
             if (segment.kind === 'rail') disc(g, b.x, b.y, 8, '#ffc561', 3);
             if (segment.kind === 'ball') {
-                disc(g, b.x, b.y, radius, '#fff9de', 2.5);
+                disc(g, b.x, b.y, this.diameter(b.z)*.5, '#fff9de', 2.5);
                 const end = this.project(Vec3.scaleAndAdd(new Vec3(), segment.end, segment.normal!, 2.65));
                 g.strokeColor = color('#ffd16f');
                 g.lineWidth = 4;
-                const start = this.project(Vec3.scaleAndAdd(new Vec3(), segment.end, segment.normal!, 1.48));
+                const start = this.project(Vec3.scaleAndAdd(new Vec3(), segment.end, segment.normal!, 1.78));
+                if (start.z < 1 || end.z < 1) continue;
                 g.moveTo(start.x, start.y);
                 g.lineTo(end.x, end.y);
                 g.stroke();

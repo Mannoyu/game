@@ -1,0 +1,137 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: club-vs:vert
+      frag: club-fs:frag
+      properties:
+        surfaceMap: { value: white }
+        tint: { value: [1, 1, 1, 0] }
+}%
+
+CCProgram club-vs %{
+  precision highp float;
+  #include <legacy/input>
+  #include <builtin/uniforms/cc-global>
+  #include <legacy/local-batch>
+  out vec3 worldPos;
+  out vec3 worldNormal;
+  out vec3 localNormal;
+  out float surface;
+
+  vec4 vert () {
+    vec4 position;
+    CCVertInput(position);
+    mat4 model;
+    CCGetWorldMatrix(model);
+    worldPos = (model * position).xyz;
+    worldNormal = mat3(model) * a_normal;
+    localNormal = a_normal;
+    surface = floor(a_texCoord.x * 16.0);
+    return cc_matViewProj * vec4(worldPos, 1.0);
+  }
+}%
+
+CCProgram club-fs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in vec3 worldPos;
+  in vec3 worldNormal;
+  in vec3 localNormal;
+  in float surface;
+  uniform sampler2D surfaceMap;
+  uniform Finish {
+    vec4 tint;
+  };
+
+  // Softbox reflections in world space, evaluated on the curved lacquer.
+  float stripLight(vec3 ray, vec3 center, vec2 size) {
+    vec3 axis = normalize(center);
+    vec3 right = normalize(cross(axis, vec3(0., 1., 0.)));
+    vec2 p = abs(vec2(dot(ray, right), dot(ray, cross(right, axis)))) / size;
+    return smoothstep(.35, .75, dot(ray,axis)) * (1. - smoothstep(.80, 1.18, max(p.x, p.y)));
+  }
+
+  vec3 lacquer(vec3 n, vec3 eye, vec3 ray) {
+    vec3 local = normalize(localNormal);
+    vec3 enamel = tint.rgb;
+    float decal = 0.;
+    if (tint.w > .5 && length(local.xz) < .53) {
+      vec2 cell = vec2(mod(tint.w,3.), floor(tint.w/3.));
+      vec2 stamp = vec2(local.x * sign(local.y), local.z);
+      float ink = texture(surfaceMap, (cell+.5+stamp*.87)/3.).r;
+      vec3 badge = mix(vec3(.045,.038,.032), vec3(.99,.945,.855), ink);
+      decal = 1.-smoothstep(.485,.515,length(stamp));
+      enamel = mix(enamel,badge,decal);
+    }
+    float key = dot(n,normalize(vec3(-.48,1.,.23)));
+    float rim = pow(1.-max(dot(eye,n),0.), 3.);
+    vec3 lit = enamel * (.48+.38*smoothstep(-.35,.75,key)+.12*n.y);
+    lit *= .55+.45*smoothstep(-1.,-.05,n.y);
+    lit += vec3(.03,.106,.091)*max(-n.y,0.);
+    vec3 glints = vec3(.125,.119,.108)*pow(max(0.,dot(ray, normalize(vec3(-.38,1.,-.18)))), 7.);
+    glints += vec3(1.,.94,.81)*stripLight(ray,vec3(-.65,1.,-.18),vec2(.41,.106))*.86;
+    glints += vec3(.86,.93,1.)*stripLight(ray,vec3(.4,1.,-1.),vec2(.48,.094))*.86;
+    glints += vec3(.78,.85,.91)*stripLight(ray,vec3(1.4,.49,-.46),vec2(.128,.25))*.58;
+    glints += vec3(.97,.75,.48)*stripLight(ray,vec3(-1.,.26,-.56),vec2(.31,.06))*.65;
+    glints += vec3(.77,.56,.26)*stripLight(ray,vec3(.07,-.63,1.),vec2(.30,.045))*.27;
+    lit += glints*(1.-decal*.93)*(1.-.73*lit);
+    return mix(lit,vec3(.426,.534,.505),rim*.26);
+  }
+
+  vec3 tableFinish(vec3 n, vec3 eye, vec3 ray) {
+    vec2 p = worldPos.xz;
+    vec2 edge = abs(p)-vec2(6.,12.);
+    float gap = max(edge.x,edge.y);
+    float pocket = length(vec2(abs(p.x)-5.93, min(abs(p.y),abs(abs(p.y)-11.93))));
+    float up = max(n.y,0.);
+    float key = max(dot(n, normalize(vec3(-.5,1.,.3))),0.);
+    float fresnel = pow(1.-max(0.,dot(n,eye)),3.);
+    float lamp = exp(-dot(p*vec2(.114,.059),p*vec2(.114,.059)));
+    if (surface < 1.5) {
+      vec2 weave = vec2(p.x,p.y+worldPos.y);
+      float fiber = texture(surfaceMap, fract(weave*.087)).g;
+      float nap = texture(surfaceMap, fract(weave*.239)).g;
+      float grain = .915 + fiber*.11 + nap*.06;
+      float occlusion = .46+.54*smoothstep(-.02,.68,-gap);
+      occlusion *= .54+.46*smoothstep(.75,1.56,pocket);
+      vec3 cloth = vec3(.074,.429,.352) * (.85+.21*lamp);
+      if (surface > .5) {
+        occlusion = .67 + .19*up + .22*key;
+        cloth = vec3(.064,.266,.213);
+      }
+      return cloth * grain * occlusion + vec3(.025,.055,.051)*fresnel;
+    }
+    float sweep = .5+.5*sin(ray.x*6.+ray.z*4.+worldPos.z*.37);
+    float overhead = .5+.5*cos(ray.z*6.-ray.x*5.);
+    float glow = pow(overhead,6.)*.36 + pow(sweep,5.)*.24;
+    if (surface < 3.5) {
+      vec2 uv = surface < 2.5 ? p : p.yx;
+      float grain = texture(surfaceMap,fract(vec2(uv.x*.33+worldPos.y*.36,uv.y*.057))).r;
+      vec3 walnut = mix(vec3(.184,.067,.032),vec3(.683,.339,.163),grain);
+      walnut *= .51+.44*up+.17*key;
+      float band = smoothstep(.52, .75, abs(ray.z));
+      return walnut + vec3(1.,.91,.82)*(.04+.20*glow+fresnel*.35+.092*band)*(.4+up);
+    }
+    if (surface > 8.5) return vec3(.012,.009,.012);
+    if (surface > 7.5) return vec3(.069,.053,.049)*(.25+.6*up+.36*key)+.08*glow;
+    float brushed = texture(surfaceMap,fract(vec2(p.x+p.y*.32,worldPos.y+p.y)*.52)).b;
+    float reflection = .24+.51*up+.24*key+.30*(sweep-.5)+glow+.102*(brushed-.5);
+    reflection *= .5+.5*smoothstep(-1.75,.24,worldPos.y);
+    vec3 metal = vec3(.946,.693,.375);
+    if (surface > 6.5) metal = vec3(.113,.125,.137);
+    else if (surface > 5.5) metal = vec3(.488,.281,.123);
+    else if (surface > 4.5) metal = vec3(1.,.80,.506);
+    return metal * reflection + vec3(1.,.955,.811)*(max(0.,reflection-1.)*.7 + fresnel*.13);
+  }
+
+  vec4 frag () {
+    vec3 n = normalize(worldNormal);
+    vec3 eye = normalize(cc_cameraPos.xyz-worldPos);
+    vec3 ray = reflect(-eye,n);
+    #if BALL_SURFACE
+      return vec4(lacquer(n,eye,ray),1.);
+    #else
+      return vec4(tableFinish(n,eye,ray),1.);
+    #endif
+  }
+}%

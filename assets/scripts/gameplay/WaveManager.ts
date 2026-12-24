@@ -22,7 +22,7 @@ export class WaveManager {
 
     reset() {
         for (const ball of this.table.active.slice()) this.recycle(ball);
-        this.table.spawn(this.cue, 0, new Vec3(0, 0, 7), 5);
+        this.table.spawn(this.cue, 0, new Vec3(4.32, 0, 10.22), 5);
         this.art.show(this.cue);
         this.count = 0;
     }
@@ -58,7 +58,7 @@ export class WaveManager {
 
     spawn(index: number) {
         const { ordinary, black } = waves[index];
-        const opening = [[0, -2.5], [-1.25, -4.3], [1.25, -4.3], [-3.75, -6.5], [3.75, -6.5]];
+        const opening = [[1.86, 6.71], [.53, 6.63], [2.36, 5.48], [-2.13, 3.12], [-.18, 2.48]];
         for (let i = 0; i < ordinary + black; i++) {
             const number = i >= ordinary ? 8 : (i % Math.min(3 + index, 7)) + 1;
             const ball = this.take('enemy');
