@@ -32,7 +32,8 @@ export class GameManager {
     }
 
     get canAim() {
-        return this.phase === 'play' && !this.lock && (!this.battle.moving || this.battle.canRetake);
+        return this.phase === 'play' && !this.lock && this.pool.count > 0 &&
+            (!this.battle.moving || this.battle.canRetake);
     }
 
     fire(impulse: Vec3) {
@@ -87,8 +88,7 @@ export class GameManager {
         else if (!battle.moving && !this.pool.count) {
             if (this.wave === waves.length - 1) this.phase = 'win';
             else {
-                battle.skills.grant();
-                battle.skills.offer();
+                battle.openShop();
                 this.impact = 0;
                 this.phase = 'shop';
             }

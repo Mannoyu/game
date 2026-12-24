@@ -38,18 +38,21 @@ export class TableCamera {
         if (dx*dx + dz*dz > .16) this.desired = Math.atan2(dx, dz);
     }
 
-    update(dt: number, cue: Ball, moving: boolean, locked: boolean) {
+    update(dt: number, cue: Ball, moving: boolean, locked: boolean, aim?: Readonly<Vec3>) {
         const { width, height } = screen.windowSize;
         const aspect = width / Math.max(1, height);
-        if (locked && aspect === this.aspect) return;
+        if (!aim && locked && aspect === this.aspect) return;
         this.aspect = aspect;
-        if (!moving && this.wasMoving) {
+        if (aim) {
+            this.desired = Math.atan2(-aim.x, -aim.z);
+        } else if (!moving && this.wasMoving) {
             // After a bank, look back into the table instead of out past the rail.
             this.face(cue, 0, 0);
         }
         this.wasMoving = moving;
         const delta = this.desired - this.yaw;
-        this.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-7 * dt));
+        const response = aim ? 12 : 7;
+        this.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-response * dt));
         this.lift += ((moving ? 1 : 0) - this.lift) * (1 - Math.exp(-5 * dt));
         if (Vec3.distance(this.anchor, cue.position) > 4) this.anchor.set(cue.position);
         else Vec3.lerp(this.anchor, this.anchor, cue.position, 1 - Math.exp(-15 * dt));

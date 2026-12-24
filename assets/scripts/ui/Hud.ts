@@ -1,7 +1,7 @@
 import { Camera, Canvas, Color, Graphics, Label, Layers, Node, screen, Rect, Sprite, SpriteFrame, Texture2D, UITransform, Vec2, Vec3, view } from 'cc';
 import type { GameManager } from '../core/GameManager';
 import type { ShotController } from '../gameplay/ShotController';
-import { rage } from '../../config/Rules';
+import { rage, waves } from '../../config/Rules';
 import { PREVIEW } from 'cc/env';
 import { AimSegment } from '../gameplay/AimPredictor';
 import { Ball } from '../gameplay/PhysicsTable';
@@ -54,7 +54,7 @@ export class Hud {
     readonly effects: Graphics;
     private readonly header: Graphics;
     private readonly aim: Graphics;
-    private wave!: Sprite;
+    private readonly wave: Label;
     private counter: Sprite[] = [];
     private badges: Sprite[] = [];
     private frames = new Map<string, SpriteFrame>();
@@ -92,6 +92,10 @@ export class Hud {
         this.effects = layer(this.root, 'Effects').addComponent(Graphics);
         this.shade = layer(this.root, 'Overlay').addComponent(Graphics);
         this.header = layer(this.root, 'Status').addComponent(Graphics);
+        this.wave = label(this.root, 'Wave', 29, '#ffe4ac');
+        this.wave.enableOutline = true;
+        this.wave.outlineColor = color('#081514');
+        this.wave.outlineWidth = 2;
         this.level = label(this.root, 'Level', 19, '#ffdc8f');
         this.hint = label(this.root, 'Guide', 24);
         this.focus = label(this.root, 'Focus', 23, '#94ffe5');
@@ -105,7 +109,7 @@ export class Hud {
     mount(texture: Texture2D) {
         this.atlas = texture;
         this.trim = this.sprite(this.root, 'Crest', 0, 0, 1440, 260);
-        this.wave = this.sprite(this.root, 'Wave', 985, 260, 240, 120);
+        this.wave.node.setSiblingIndex(-1);
         for (let i = 0; i < 2; i++) this.counter.push(this.sprite(this.root, 'Count', 7, 536, 90, 110));
         for (let i = 0; i < 4; i++) this.badges.push(this.sprite(this.root, 'Skill', 240 * i, 275, 240, 240));
         this.header.node.setSiblingIndex(-1);
@@ -211,7 +215,7 @@ export class Hud {
         const g = this.header;
         g.clear();
         this.trim.node.setPosition(0, top);
-        this.wave.spriteFrame = this.frame(985, 260 + 124 * (wave - 1), 240, 120);
+        this.wave.string = (wave < 10 ? '0' : '') + wave + ' / ' + waves.length;
         this.wave.node.setPosition(0, top - 14);
         this.level.node.setPosition(-217, top - 21);
         this.level.string = 'Lv.' + level;
@@ -225,7 +229,8 @@ export class Hud {
             rect(g,x,top + 9,23,13,2,i < hp ? '#bc3336' : '#46252a');
             if (i < hp) rect(g,x,top + 12,23,6,2,'#ff7062');
         }
-        if (xp > 0) rect(g,-186 + 40 * xp / 15,top - 21.5,80 * xp / 15,5,2,'#5bebc5');
+        const progress = xp / battle.nextLevelXP;
+        if (xp > 0) rect(g,-186 + 40 * progress,top - 21.5,80 * progress,5,2,'#5bebc5');
         this.combo.node.setPosition(0,top - 119);
         this.combo.fontSize = combo >= 5 ? 44 : 34;
         this.combo.lineHeight = combo >= 5 ? 56 : 44;
@@ -260,8 +265,10 @@ export class Hud {
         }
         this.hint.node.setPosition(0,bottom + 161);
         this.hint.color = color(ready && !battle.raging ? '#a3ffdf' : '#ffdba3');
-        const message = battle.raging ? '子弹时间  ·  可连续出杆' : moving ? '可接杆  ·  拖动瞄准' : '可以击球';
-        this.hint.string = !shotId ? '向后拖动击球  ·  点小地图转向' : ready ? message : moving ? '滚动中' : '';
+        if (!shotId) this.hint.string = '向后拖动击球  ·  点小地图转向';
+        else if (!remaining) this.hint.string = '清台';
+        else if (!ready) this.hint.string = moving ? '滚动中  ·  停球后出杆' : '';
+        else this.hint.string = battle.raging ? '子弹时间  ·  可连续出杆' : '可以击球';
     }
 
     isPause(point: Vec2) { return Math.hypot(point.x - 295, point.y - this.top) <= 46; }

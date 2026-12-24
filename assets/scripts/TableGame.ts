@@ -130,7 +130,8 @@ export class TableGame extends Component {
         if (session.phase !== 'play') this.shot.reset();
         else this.shot.updateStroke(dt);
         const locked = this.shot.finger !== null || this.shot.striking || this.shot.contact || session.phase !== 'play';
-        this.rig.update(dt, this.cue, battle.moving, locked);
+        const orbit = session.phase === 'play' && this.shot.power > 0 && (this.shot.orbit || battle.raging);
+        this.rig.update(dt, this.cue, battle.moving, locked, orbit ? this.shot.direction : undefined);
         const path = session.canAim && !this.shot.striking && this.shot.power ? predict(this.table.geometry, this.cue.position,
             this.shot.direction, this.table.active.filter(b => b !== this.cue).map(b => b.position)) : [];
         if (session.canAim && !this.shot.striking) this.hud.guide(path, this.cue, this.clock);

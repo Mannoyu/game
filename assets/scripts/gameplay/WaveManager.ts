@@ -57,10 +57,15 @@ export class WaveManager {
     }
 
     spawn(index: number) {
-        const { ordinary, black } = waves[index];
-        const opening = [[1.86, 6.71], [.53, 6.63], [2.36, 5.48], [-2.13, 3.12], [-.18, 2.48]];
-        for (let i = 0; i < ordinary + black; i++) {
-            const number = i >= ordinary ? 8 : (i % Math.min(3 + index, 7)) + 1;
+        const { basic, fast, heavy, black } = waves[index];
+        const opening = [[1.86, 6.71], [.53, 6.63], [2.36, 5.48], [-3.25, 3.12], [.82, 1.5]];
+        const numbers: number[] = [];
+        for (let i = 0; i < basic; i++) numbers.push(1 + i % 3);
+        for (let i = 0; i < fast; i++) numbers.push(4 + i % 2);
+        for (let i = 0; i < heavy; i++) numbers.push(6 + i % 2);
+        for (let i = 0; i < black; i++) numbers.push(8);
+        for (let i = 0; i < numbers.length; i++) {
+            const number = numbers[i];
             const ball = this.take('enemy');
             const p = index ? this.point() : new Vec3(opening[i][0], 0, opening[i][1]);
             this.table.spawn(ball, number, p, stats(number).hp);

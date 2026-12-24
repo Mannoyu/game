@@ -8,53 +8,78 @@
   <link rel="icon" href="crest.webp">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; overflow: hidden; background: #061311; color: #fff0cc;
-      font: 500 16px 'Microsoft YaHei', 'PingFang SC', sans-serif; }
+    body { margin: 0; overflow: hidden; background: #031111; color: #fdf3d9;
+      font: 500 16px 'Microsoft YaHei','PingFang SC',sans-serif; }
     main, iframe { position: fixed; inset: 0; height: 100%; width: 100%; border: 0; }
-    main { display: flex; align-items: center; padding-left: 7vw; isolation: isolate; background: #041815; }
-    main::before, main::after { content: ''; position: absolute; inset: 0; z-index: -1; }
-    main::before { background: url(break.webp) center / cover no-repeat; left: 33%; }
-    main::after { background: linear-gradient(90deg,#030f11 1%,#05211e 34%,transparent 56%),
-          linear-gradient(0deg,#0310109e,transparent 40%,transparent 67%,#02171780); }
-    section { display: flex; flex-direction: column; align-items: center; width: min(39vw,79vh); }
-    header { display: flex; align-items: center; gap: .85em; color: #efc98b;
-      font: bold clamp(14px,1.23vw,23px) Georgia,serif; letter-spacing: .26em; }
-    header img { width: 3.2em; }
-    h1 { margin: 4% 0 13%; transform: rotate(-4deg); width: 100%; }
-    h1 img { display: block; width: 100%; filter: drop-shadow(0 9px 17px #020a0bcc); }
-    button { border: 1px solid #ffdf9f; border-radius: 12px; padding: .72em 2em;
-      background: linear-gradient(#ffdf98,#efb358); color: #271b12; font: inherit;
-      font-weight: 900; font-size: clamp(19px,1.68vw,32px); letter-spacing: .14em;
-      box-shadow: inset 0 0 0 3px #ecac53,0 4px #975921,0 10px 28px #03131390;
-      cursor: pointer; touch-action: manipulation; }
-    button:hover { filter: brightness(1.08); }
-    button:active { transform: translateY(3px); }
-    button:focus-visible { outline: 3px solid white; outline-offset: 6px; }
-    button::before { content: ''; display: inline-block; border: .36em solid transparent;
-      border-left: .56em solid currentColor; margin-right: .28em; }
-    p { margin: 1.65em 0 0; letter-spacing: .09em; color: #c4d9cb; font-size: clamp(13px,1.06vw,20px); }
+    main { display: flex; padding-left: max(env(safe-area-inset-left),7vw); align-items: center;
+      isolation: isolate; background: radial-gradient(ellipse at 50% 35%,#173730,#061917 58%,#030e0e); }
+    main::before, main::after { position: absolute; inset: 0; content: ''; z-index: -1; }
+    main::before { left: 24%; background: url(break.webp) 50% 50% / cover no-repeat;
+      mask-image: linear-gradient(90deg,transparent,#000 32%);
+      -webkit-mask-image: linear-gradient(90deg,transparent,#000 32%); }
+    main::after { background: linear-gradient(90deg,#020d0fe8,#031517cd 28%,#03141111 56%,transparent 77%),
+      linear-gradient(0deg,#010a0deb,transparent 34%,transparent 64%,#041414d9); }
+    section { width: min(39vw,78vh); display: flex; flex-direction: column; align-items: flex-start; }
+    header { display: flex; align-items: center; gap: .8em; color: #f3cf91;
+      font: bold clamp(12px,1.1vw,22px) Georgia,serif; letter-spacing: .32em; }
+    header img { width: 3em; }
+    header::after { content: ''; height: 1px; width: 5em; background: linear-gradient(90deg,#d0a768,transparent); }
+    h1 { margin: 5% 0; transform: rotate(-4deg); width: 100%; }
+    h1 img { width: 100%; display: block; filter: drop-shadow(0 12px 14px #020a0b99); }
+    p { font-size: clamp(13px,1.15vw,20px); letter-spacing: .12em; margin: .9em 0 0 .25em; color: #e1e5ce; }
+    nav { margin-top: 11%; display: flex; align-items: stretch; gap: 14px; }
+    button { border-radius: 10px; border: 1px solid #e3d1a455; padding: .95em 1.35em; color: #fff2da;
+      font: inherit; font-weight: bold; background: #102826e8; cursor: pointer;
+      letter-spacing: .1em; font-size: clamp(14px,1.2vw,23px); white-space: nowrap;
+      touch-action: manipulation; transition: transform .16s, filter .16s; }
+    #play { color: #2a190a; border-color: #ffe3a4; padding: .8em 1.8em;
+      font-size: clamp(17px,1.48vw,28px); background: linear-gradient(155deg,#ffe5a9,#f7ba5d);
+      box-shadow: inset 0 1px 0 #fff8ce,0 3px 0 #865120,0 9px 28px #0915149c; }
+    #play::after { content: ''; display: inline-block; width: .39em; height: .39em;
+      border-top: .12em solid; border-right: .12em solid; transform: rotate(45deg); margin: 0 0 .08em .83em; }
+    button:hover { filter: brightness(1.1); transform: translateY(-2px); }
+    button:active { transform: translateY(1px); }
+    button:focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
+    dialog { width: min(91vw,450px); color: #ffedc5; border: 1px solid #9e8057; background: #0c2423;
+      padding: clamp(20px,4vw,34px); border-radius: 18px; max-height: 90vh; }
+    dialog::backdrop { background: #031011dc; }
+    h2 { margin: 0; font-size: 24px; }
+    dl { margin: 22px 0; }
+    dt { color: #86dfc7; font-weight: 700; }
+    dd { color: #e4ece6; margin: .35em 0 1.3em; line-height: 1.65; font-size: 15px; }
+    dialog button { width: 100%; background: #f5c576; color: #231d11; font-size: 16px; }
     iframe { transform-origin: top left; background: #05090a; }
     #loading { position: fixed; z-index: 1; bottom: 11%; width: 100%; text-align: center;
       color: #ead8b8; letter-spacing: .12em; pointer-events: none; }
     #loading::before { content: ''; display: block; width: 11rem; height: 3px; margin: 0 auto 1em;
       background: linear-gradient(90deg,#40392c,#efc168,#40392c) 0 / 200% 100%; animation: flow 1.6s linear infinite; }
     @keyframes flow { to { background-position: 200%; } }
-    @media (max-aspect-ratio: 1/1) {
+    @media (max-aspect-ratio: 11/10) {
       main { justify-content: center; padding: 0; }
-      main::before { inset: 12% 0 0; background-position: 43% center; }
-      main::after { background: linear-gradient(#051515 2%,#062620 14%,transparent 38%,transparent 63%,#010a0ae0 89%); }
-      section { width: min(81vw,50vh); height: 100%; padding-top: max(6vh,env(safe-area-inset-top));
-        padding-bottom: max(7vh,env(safe-area-inset-bottom)); }
+      main::before { inset: 14% 0 10%; background-size: max(100%,86vh) auto; background-position: 54% center;
+        mask-image: linear-gradient(transparent,#000 28%,#000 75%,transparent);
+        -webkit-mask-image: linear-gradient(transparent,#000 28%,#000 75%,transparent); }
+      main::after { background: linear-gradient(#03100f,#07221c80 26%,transparent 44%,transparent 61%,#041310ef 82%,#020c0e); }
+      section { height: 100%; width: min(85vw,52vh); align-items: center;
+        padding-top: max(7vh,env(safe-area-inset-top)); padding-bottom: max(8vh,env(safe-area-inset-bottom)); }
+      header { font-size: clamp(11px,1.65vh,18px); }
+      header::after { display: none; }
       h1 { margin: 5% 0 auto; }
-      header { font-size: 1.75vh; }
-      button { min-width: 72%; }
-      p { font-size: clamp(12px,3vw,16px); margin-top: 1.3em; }
+      nav { margin-top: 3vh; width: 100%; justify-content: center; gap: 10px; }
+      #play { padding: 1em 1.2em; flex-grow: 2; }
+      button { padding: .95em 1em; flex-grow: 1; }
+      p { font-size: clamp(12px,3.25vw,17px); }
     }
-    @media (max-height: 430px) and (orientation: landscape) {
-      header { font-size: 11px; }
-      button { font-size: 16px; }
-      p { font-size: 11px; }
-      h1 { margin: 2% 0 7%; }
+    @media (min-aspect-ratio: 11/10) and (max-height: 440px) {
+      header { font-size: 10px; }
+      h1 { margin: 3% 0; }
+      nav { margin-top: 6%; }
+      #play,button { font-size: 14px; padding: .8em 1.1em; }
+      p { font-size: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+      #loading::before { animation: none; }
     }
   </style>
 </head>
@@ -63,12 +88,27 @@
     <section>
       <header><img src="crest.webp" alt="">RAGEBREAK</header>
       <h1><img src="title.webp" alt="狂暴清台"></h1>
-      <button type="button">开始游戏</button>
-      <p>拖动出杆 · 击杀蓄能 · 狂暴连射</p>
+      <p>十波挑战 · 击杀蓄能 · 狂暴连射</p>
+      <nav aria-label="主菜单">
+        <button id="play" type="button">开始游戏</button>
+        <button id="help" type="button">玩法说明</button>
+      </nav>
     </section>
+    <dialog aria-labelledby="rules">
+      <h2 id="rules">玩法说明</h2>
+      <dl>
+        <dt>瞄准出杆</dt>
+        <dd>点小地图转向，向后拖动蓄力，松手击球。普通状态等白球停稳后再出杆。</dd>
+        <dt>狂暴连射</dt>
+        <dd>撞击和击杀积攒能量，进袋奖励更多。满条后进入 4 秒子弹时间，球在滚动时也能拖动瞄准。</dd>
+        <dt>清台与补给</dt>
+        <dd>躲开红圈攻击，白球落袋会扣生命。每波清台后分配强化点，花金币购买补给，完成十波获胜。</dd>
+      </dl>
+      <form method="dialog"><button>返回主菜单</button></form>
+    </dialog>
   </main>
   <div id="loading" role="status" hidden>正在加载球桌…</div>
-  <!-- A template keeps Creator's generated scripts and import map inert until Start. -->
+  <!-- Load the generated Creator scripts only on demand. -->
   <template id="game">
     <link rel="stylesheet" href="<%= cssUrl %>">
     <div id="GameDiv" cc_exact_fit_screen="true">
@@ -79,7 +119,8 @@
     <%- include(cocosTemplate, {}) %>
   </template>
   <script>
-    const button = document.querySelector('button');
+    const button = document.querySelector('#play');
+    document.querySelector('#help').addEventListener('click', () => document.querySelector('dialog').showModal());
     const loading = document.querySelector('#loading');
     const cover = document.querySelector('main');
     button.addEventListener('click', function start() {

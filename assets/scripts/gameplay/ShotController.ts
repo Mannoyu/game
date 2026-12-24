@@ -1,4 +1,4 @@
-import { Camera, EventTouch, geometry, input, Input, screen, Vec2, Vec3 } from 'cc';
+import { Camera, EventTouch, input, Input, Mat4, screen, Vec2, Vec3 } from 'cc';
 
 const STROKE = .055;
 
@@ -13,11 +13,14 @@ export class ShotController {
     get drawPower() { return this.striking ? this.power * (1 - (1 - this.stroke / STROKE) ** 2) : this.power; }
     private readonly origin = new Vec2();
     private readonly anchor = new Vec3();
-    private readonly pull = new Vec2();
-    private readonly ray = new geometry.Ray();
+    private readonly inverseView = new Mat4();
+    private readonly eye = new Vec3();
+    private readonly centre = new Vec3();
+    private captured = false;
+    orbit = false;
 
     constructor(private camera: Camera, private cue: () => Readonly<Vec3>, private canAim: () => boolean,
-        private claim: () => void, private fire: (impulse: Vec3) => void, private ui: (point: Vec2) => boolean) {}
+        private claim: () => boolean, private fire: (impulse: Vec3) => void, private ui: (point: Vec2) => boolean) {}
 
     enable() {
         input.on(Input.EventType.TOUCH_START, this.begin, this);
@@ -45,15 +48,21 @@ export class ShotController {
             this.fire(this.direction.clone().multiplyScalar(this.power * 24));
         }
         this.power = 0;
+        this.orbit = false;
     }
 
-    private project(point: Vec2) {
-        this.camera.screenPointToRay(point.x, point.y, this.ray);
-        return Vec3.scaleAndAdd(new Vec3(), this.ray.o, this.ray.d, -this.ray.o.y / this.ray.d.y);
+    private captureView() {
+        this.orbit = this.claim();
+        this.captured = true;
+        this.centre.set(this.cue());
+        this.eye.set(this.camera.node.worldPosition);
+        this.camera.worldToScreen(this.centre, this.anchor);
+        Mat4.copy(this.inverseView, this.camera.camera.matViewProjInv);
     }
 
     private begin(e: EventTouch) {
         if (this.striking || this.finger !== null || this.ui(e.getLocation()) || !this.canAim()) return;
+        this.captured = false;
         this.finger = e.getID();
         this.origin.set(e.getLocation());
     }
@@ -67,18 +76,29 @@ export class ShotController {
             this.power = 0;
             return;
         }
-        if (!this.power) {
+        if (!this.captured) {
             if (!this.canAim()) return;
-            this.claim();
-            this.camera.worldToScreen(this.cue(), this.anchor);
+            this.captureView();
         }
         // Keep the ray below the horizon on long upward drags. Scaling the entire
         // screen-space line preserves its direction through the cue centre.
         const dx = point.x - this.origin.x;
         const dy = point.y - this.origin.y;
         const scale = Math.min(1, height * .38 / Math.max(1, Math.hypot(dx,dy)));
-        this.pull.set(this.anchor.x + dx * scale, this.anchor.y + dy * scale);
-        this.direction.set(this.cue()).subtract(this.project(this.pull));
+        // Keep the drag in the original view. Orbiting the live camera must never
+        // rotate the shot a second time when a stationary finger is released.
+        const x = (this.anchor.x + dx * scale) * 2 / width - 1;
+        const y = (this.anchor.y + dy * scale) * 2 / height - 1;
+        this.direction.set(x, y, .9);
+        Vec3.transformMat4(this.direction, this.direction, this.inverseView);
+        this.direction.subtract(this.eye);
+        if (this.direction.y >= -1e-6) {
+            this.power = 0;
+            return;
+        }
+        const distance = -this.eye.y / this.direction.y;
+        Vec3.scaleAndAdd(this.direction, this.eye, this.direction, distance);
+        Vec3.subtract(this.direction, this.centre, this.direction);
         this.direction.y = 0;
         this.direction.normalize();
         this.power = Math.min(1, fraction * 4);
@@ -99,6 +119,7 @@ export class ShotController {
     reset() {
         this.finger = null;
         this.power = this.stroke = 0;
+        this.orbit = false;
         this.contact = false;
     }
 }

@@ -2,11 +2,12 @@ import { Graphics, Label, Node, Sprite, SpriteFrame, UITransform, Vec2 } from 'c
 import { TableArt } from './TableArt';
 import { goods, skills } from '../../config/Rules';
 import { GameManager, ShopAction } from '../core/GameManager';
-import { color, Hud, label, layer, rect } from './Hud';
+import { color, disc, Hud, label, layer, rect } from './Hud';
 
 export class Panels {
     private panel?: Node;
     private opening?: Generator<void>;
+    private panelScale = 1;
     private key = '';
     private actions: { y: number, h: number, id: number, shop?: ShopAction, x?: number, width?: number }[] = [];
 
@@ -22,6 +23,7 @@ export class Panels {
             if (!this.hud.isPause(p)) return Math.abs(p.y) > this.hud.top - 61;
             game.action(0);
         } else {
+            p.multiplyScalar(1 / this.panelScale);
             const action = this.actions.find(a => Math.abs(a.y - p.y) < a.h / 2 &&
                 Math.abs((a.x ?? 0) - p.x) < (a.width ?? 520) / 2);
             if (action?.shop) game.shop(action.shop, action.id);
@@ -34,13 +36,14 @@ export class Panels {
         const { phase, battle } = game;
         if (phase === 'play' && !this.panel) return;
         const { choices, levels } = battle.skills;
-        const key = [phase, this.hud.height, battle.runId, battle.coins, battle.hp, game.wave, ...choices, ...levels].join('/');
+        const key = [phase, this.hud.width, this.hud.height, battle.runId, battle.coins, battle.hp, game.wave, ...choices, ...levels].join('/');
         if (key === this.key) {
             if (this.opening?.next().done) this.opening = undefined;
             return;
         }
         const entering = !this.panel;
         this.opening = undefined;
+        this.panelScale = 1;
         this.panel?.destroy();
         this.panel = undefined;
         this.actions.length = 0;
@@ -55,21 +58,20 @@ export class Panels {
             l.node.setPosition(x, y);
             l.string = str;
         };
-        const height = phase === 'shop' ? 1016 : 728;
+        const height = 728;
         const top = height / 2;
         g.fillColor = color('#02090ccb');
         g.rect(-4096,-this.hud.height,8192,this.hud.height * 2);
         g.fill();
+        if (phase === 'shop') {
+            const layout = this.shop(root, g, game, entering);
+            if (!layout.next().done) this.opening = layout;
+            return;
+        }
         rect(g,0,0,594,height,34,'#b58b50');
         rect(g,0,0,590,height-4,32,'#0b1d22');
         rect(g,0,0,572,height-22,26,'#614c32');
         rect(g,0,0,570,height-24,25,'#102329');
-        if (phase === 'shop') {
-            // Spread new text textures over the opening frames. Refresh purchases in place.
-            const layout = this.shop(root, g, game, text, entering);
-            if (!layout.next().done) this.opening = layout;
-            return;
-        }
         for (const sign of [-1,1]) rect(g,sign*173,top-60,116,2,1,'#987346');
         text('第 ' + (game.wave + 1) + ' 波',0,top-60,24,'#e5bc77');
         const titles = { pause: '已暂停', win: '清台成功', loss: '挑战结束' };
@@ -95,60 +97,127 @@ export class Panels {
         } else button(1,-211,'再来一局',true);
     }
 
-    private *shop(root: Node, g: Graphics, game: GameManager,
-        text: (s: string, x: number, y: number, size: number, hex?: string) => void, entering: boolean) {
+    private *shop(root: Node, g: Graphics, game: GameManager, entering: boolean) {
         const { battle, wave } = game;
         const { levels, choices, pending } = battle.skills;
-        text('第 ' + (wave + 1) + ' 波清台', -146, 434, 34);
-        text('生命 ' + battle.hp + '/5', 58, 435, 22, '#ff9984');
-        text('金币 ' + battle.coins, 193, 435, 24, '#ffd068');
-        rect(g,0,393,510,2,0,'#735a38');
-        text(pending ? '选择强化' : '本局强化', -184, 352, 30);
-        text(pending ? '强化点  × ' + pending : '已分配', 178, 352, 24, '#9af6cc');
+        const wide = this.hud.width >= 1380;
+        const halfWidth = wide ? 654 : 330;
+        const top = wide ? 430 : 570;
+        const left = wide ? -320 : 0;
+        const right = -left;
+        const heading = top - 164;
+        const supplies = wide ? heading : -30;
+        const actionY = 86 - top;
+        const ink = (str: string, x: number, y: number, size: number, hex: string, anchor = .5) => {
+            const line = label(root, str, size, hex);
+            line.cacheMode = Label.CacheMode.NONE;
+            line.node.getComponent(UITransform)!.setAnchorPoint(anchor,.5);
+            line.node.setPosition(x,y);
+            line.string = str;
+        };
+        // Use one coordinate system for the drawn panel and its hit regions.
+        this.panelScale = Math.min(1, (this.hud.width - 24) / (halfWidth * 2));
+        root.setScale(this.panelScale, this.panelScale, 1);
+        rect(g,0,-8,halfWidth*2,top*2,28,'#020b0ecc');
+        rect(g,0,0,halfWidth*2,top*2,28,'#be9558');
+        rect(g,0,0,halfWidth*2-4,top*2-4,26,'#0b1c20');
+        rect(g,0,top-64,halfWidth*2-20,108,19,'#153532');
+        rect(g,0,top-120,halfWidth*2-64,2,0,'#866b42');
+        if (wide) rect(g,0,0,2,top+72,0,'#37504c');
+        const crest = this.hud.sprite(root,'Crest',48,40,184,184);
+        crest.node.setScale(.86,.86,1);
+        crest.node.setPosition(64-halfWidth,top-63);
+        ink('第 ' + (wave+1) + ' 波清台',114-halfWidth,top-62,32,'#fff2d9',0);
+        ink('生命 ' + battle.hp + '/5',halfWidth-247,top-62,24,'#ffac9b');
+        rect(g,halfWidth-108,top-63,158,60,15,'#0a201f');
+        ink('金币 ' + battle.coins,halfWidth-108,top-62,26,'#ffce77');
+
+        ink(pending ? '选择强化' : '本局技能',left-294,heading,29,'#fff3dc',0);
+        ink(pending ? '剩余 ' + pending + ' 点' : '已分配',left+294,heading,23,'#72e8bf',1);
+        const step = wide ? 154 : 122;
         for (let i = 0; i < choices.length; i++) {
             if (entering) yield;
             const id = choices[i];
-            const y = 250 - i * 134;
             const skill = skills[id];
             const rank = levels[id];
-            this.actions.push({ id, y, h: 120, shop: 'skill' });
-            rect(g,0,y,520,120,16,'#657762');
-            rect(g,0,y,516,116,14,'#193438');
+            const y = heading - (wide ? 116 : 94) - (i + (3-choices.length)/2) * step;
+            const height = step - 12;
+            this.actions.push({ shop: 'skill', id, x: left, y, h: height, width: 594 });
+            rect(g,left,y,594,height,16,'#45625a');
+            rect(g,left,y,590,height-4,14,'#173332');
+            rect(g,left-291,y,5,height-32,2,skill.color);
             const icon = this.hud.sprite(root,skill.name,240*id,275,240,240);
-            icon.node.setPosition(-198,y);
-            icon.node.setScale(.82,.82,1);
-            text(skill.name,-65,y+22,30,skill.color);
-            text('Lv.' + (rank+1),196,y+22,22);
-            text(skill.description(skill.values[rank]),50,y-23,21,'#ece5d7');
+            icon.node.setPosition(left-230,y);
+            icon.node.setScale(.76,.76,1);
+            ink(skill.name,left-166,y+22,28,skill.color,0);
+            ink('Lv.' + rank + ' → ' + (rank+1),left+214,y+22,22,'#ffdc99',1);
+            ink(skill.description(skill.values[rank]),left-166,y-22,22,'#e3ede4',0);
+            disc(g,left+252,y,22,'#33554c');
+            rect(g,left+252,y,22,4,2,'#ffe3a9');
+            rect(g,left+252,y,4,22,2,'#ffe3a9');
         }
         if (!pending) {
-            skills.forEach((skill, id) => {
-                const x = (id - 1.5) * 129;
-                const icon = this.hud.sprite(root,skill.name,240*id,275,240,240);
-                icon.node.setPosition(x,185);
-                icon.node.setScale(.88,.88,1);
-                text(skill.name,x,104,22,levels[id] ? skill.color : '#8fa1a2');
-                text('Lv.' + levels[id],x,65,22);
-            });
+            for (let i = 0; i < skills.length; i++) {
+                const skill = skills[i];
+                const x = left + (i % 2 ? 152 : -152);
+                const y = heading - (wide ? 151 : 120) - Math.floor(i / 2) * (wide ? 214 : 172);
+                rect(g,x,y,288,wide ? 194 : 156,16,'#142e30');
+                const icon = this.hud.sprite(root,skill.name,240*i,275,240,240);
+                icon.node.setPosition(x-84,y);
+                icon.node.setScale(.78,.78,1);
+                icon.color = color(levels[i] ? '#ffffff' : '#838e91');
+                ink(skill.name,x+48,y+22,26,levels[i] ? skill.color : '#9eaeac');
+                ink(levels[i] ? 'Lv.' + levels[i] : '未获得',x+48,y-22,22,'#aec8c0');
+            }
         }
-        const energy = battle.raging ? '就绪' : battle.charge + '%';
-        text('波间商店',-184,-136,30);
-        text('杆头 ' + battle.powerLevel + '/3    狂暴 ' + energy,113,-137,21,'#c2d6d3');
+        const energy = battle.raging ? '狂暴中' : '狂暴 ' + battle.charge + '%';
+        ink('波间商店',right-294,supplies,29,'#fff3dc',0);
+        ink('杆头 ' + battle.powerLevel + '/3    ' + energy,right+294,supplies,22,'#b5cec2',1);
         for (let id = 0; id < goods.length; id++) {
             if (entering) yield;
             const item = goods[id];
-            const x = (id - 1) * 177;
-            const available = battle.canBuy(id);
-            const full = [battle.hp === 5, battle.powerLevel === 3, battle.raging][id];
-            if (available) this.actions.push({ shop: 'buy', id, x, y: -260, h: 156, width: 164 });
-            rect(g,x,-260,164,156,16,available ? '#a68150' : '#36505a');
-            rect(g,x,-260,160,152,14,available ? '#293e3e' : '#192d33');
-            text(item.name,x,-217,25,available ? '#fff3d8' : '#9fb0af');
-            text(item.benefit,x,-258,20,'#b2cac5');
-            text(full ? '已满' : item.price + ' 金币',x,-301,23,available ? '#ffcf74' : '#8ca2a3');
+            const y = supplies - (wide ? 116 : 90) - id * (wide ? 154 : 108);
+            const height = wide ? 142 : 98;
+            const reason = battle.unavailable(id);
+            const price = battle.price(id);
+            rect(g,right,y,594,height,15,'#152a2f');
+            this.itemIcon(g,id,right-236,y,item.color);
+            ink(item.name,right-176,y+19,26,'#fff3dc',0);
+            ink(item.benefit,right-176,y-19,22,item.color,0);
+
+            if (!reason) this.actions.push({ shop: 'buy', id, x: right+190, y, h: height, width: 206 });
+            rect(g,right+190,y,180,68,13,reason ? '#223a40' : '#ffd184');
+            ink(reason || '购买  ' + price + ' 金币',right+190,y,23,reason ? '#afc2be' : '#352311');
         }
-        if (!pending) this.actions.push({ id: 0, shop: 'next', y: -414, h: 88 });
-        rect(g,0,-414,520,88,16,pending ? '#293f43' : '#f5c173');
-        text(pending ? '请先分配强化点' : '进入第 ' + (wave + 2) + ' 波',0,-414,30,pending ? '#9bb5af' : '#22190e');
+        if (!pending) this.actions.push({ id: 0, shop: 'next', y: actionY, h: 92, width: 588 });
+        rect(g,0,actionY-4,588,92,17,pending ? '#162c31' : '#946134');
+        rect(g,0,actionY,588,92,17,pending ? '#223a40' : '#ffce79');
+        ink(pending ? '请先分配强化点' : '进入第 ' + (wave+2) + ' 波',0,actionY,30,pending ? '#bdcdc6' : '#2a1a0f');
+    }
+
+    private itemIcon(g: Graphics, id: number, x: number, y: number, tint: string) {
+        disc(g,x,y,36,'#081d20');
+        disc(g,x,y,34,tint,2);
+        if (id === 0) {
+            rect(g,x,y,36,12,2,tint);
+            rect(g,x,y,12,36,2,tint);
+        } else if (id === 1) {
+            g.strokeColor = color(tint);
+            g.lineWidth = 10;
+            g.moveTo(x-14,y-14);
+            g.lineTo(x+9,y+9);
+            g.stroke();
+            disc(g,x+13,y+13,6,'#fff4d3');
+        } else {
+            g.fillColor = color(tint);
+            g.moveTo(x+5,y+24);
+            g.lineTo(x-17,y-3);
+            g.lineTo(x-2,y-3);
+            g.lineTo(x-6,y-24);
+            g.lineTo(x+17,y+5);
+            g.lineTo(x+2,y+5);
+            g.close();
+            g.fill();
+        }
     }
 }

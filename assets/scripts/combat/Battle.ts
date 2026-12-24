@@ -37,7 +37,7 @@ export class Battle {
     private invincible = 0;
     private elapsed = 0;
     private clearTime = 0;
-    private rally = false;
+    private purchased = new Set<number>();
     private quiet = 0;
     private steer = new Vec3();
     private deaths = new Set<Ball>();
@@ -52,7 +52,8 @@ export class Battle {
     }
 
     get raging() { return this.rageLeft > 0; }
-    get canRetake() { return this.moving && (this.rally || this.raging) && this.pool.count > 0; }
+    get canRetake() { return this.moving && this.raging && this.pool.count > 0; }
+    get nextLevelXP() { return 16 + (this.level - 1) * 6; }
 
     private gainCharge(amount: number) {
         if (this.raging) return;
@@ -63,16 +64,31 @@ export class Battle {
         }
     }
 
-    canBuy(index: number) {
-        if (!goods[index] || this.coins < goods[index].price) return false;
-        if (index === 0) return this.hp < 5;
-        if (index === 1) return this.powerLevel < 3;
-        return !this.raging;
+    openShop() {
+        this.purchased.clear();
+        this.skills.grant();
+        this.skills.offer();
+    }
+
+    price(index: number) {
+        return goods[index].price + (index === 1 ? this.powerLevel * 6 : 0);
+    }
+
+    unavailable(index: number) {
+        if (!goods[index]) return '缺货';
+        if (this.purchased.has(index)) return '已购买';
+        if (index === 0 && this.hp >= 5) return '生命已满';
+        if (index === 1 && this.powerLevel >= 3) return '已满级';
+        if (index === 2 && this.raging) return '狂暴中';
+        const shortage = this.price(index) - this.coins;
+        if (shortage > 0) return '差 ' + shortage + ' 金币';
+        return '';
     }
 
     buy(index: number) {
-        if (!this.canBuy(index)) return false;
-        this.coins -= goods[index].price;
+        if (this.unavailable(index)) return false;
+        this.coins -= this.price(index);
+        this.purchased.add(index);
         if (index === 0) this.hp++;
         else if (index === 1) this.powerLevel++;
         else this.gainCharge(25);
@@ -80,7 +96,9 @@ export class Battle {
     }
 
     retake() {
-        if (this.canRetake) this.stop();
+        if (!this.canRetake) return false;
+        this.stop();
+        return true;
     }
 
     fire(impulse: Vec3) {
@@ -97,6 +115,14 @@ export class Battle {
         this.stepId++;
         this.invincible = Math.max(0, this.invincible - STEP);
         const cue = this.pool.cue;
+        // Brake the tail of a roll in simulation time. Only a settled cue releases the turn.
+        if (this.moving && !this.raging) {
+            const speed = cue.velocity.length();
+            if (speed > 0 && (speed < 4 || this.elapsed > 1.25)) {
+                const brake = Math.max(0, 1 - 5 * STEP / speed);
+                cue.body.setLinearVelocity(this.steer.set(cue.velocity).multiplyScalar(brake));
+            }
+        }
         const radius = this.skills.magnet;
         for (const ball of this.table.active) {
             if (ball.role !== 'enemy') continue;
@@ -176,7 +202,7 @@ export class Battle {
         const source = forward >= reverse ? a : b;
         const target = source === a ? b : a;
         const base = 10 * Math.min(2, Math.max(.25, speed / 12));
-        const damage = Math.round(base * scale * (1 + this.powerLevel * .15));
+        const damage = Math.round(base * scale * (1 + this.powerLevel * .12));
         if (!damage || target.hp <= 0) return;
         target.depth = source.role === 'enemy' ? source.depth + 1 : 0;
         target.multiplier = scale;
@@ -184,7 +210,7 @@ export class Battle {
         this.combo++;
         this.gainCharge(rage.hit);
         if (target.hp <= 0 && source.role !== 'enemy' && !source.pocket) {
-            source.velocity.set(source.incoming).multiplyScalar(.94);
+            source.velocity.set(source.incoming).multiplyScalar(.91);
             source.body.setLinearVelocity(source.velocity);
             if (source === this.pool.cue && speed >= 12 && !target.pocket) this.cleave(target);
         }
@@ -197,7 +223,7 @@ export class Battle {
     // A fast direct kill splashes once. Splash kills never start another wave.
     private cleave(target: Ball) {
         const radius = this.combo >= 2 ? 2.15 : 1.75;
-        const damage = this.combo >= 2 ? 10 : 6;
+        const damage = this.combo >= 2 ? 8 : 5;
         this.event('blast', target, radius);
         for (const other of this.table.active) {
             if (other.role !== 'enemy' || other.hp <= 0 || other.pocket) continue;
@@ -223,12 +249,12 @@ export class Battle {
         this.killed++;
         if (ball.pocket) this.pocketed++;
         const amount = (ball.number === 8 ? 3 : 1) * (ball.pocket ? 2 : 1);
-        this.coins += amount;
+        this.coins += 1 + Number(ball.number === 8) + Number(!!ball.pocket);
         this.gainCharge(ball.pocket ? rage.pocket : rage.kill);
         this.xp += amount;
-        if (this.xp >= 15) {
+        if (this.xp >= this.nextLevelXP) {
+            this.xp -= this.nextLevelXP;
             this.level++;
-            this.xp -= 15;
             this.skills.grant();
         }
         this.event(ball.pocket ? 'sink' : 'kill', ball, amount);
@@ -269,16 +295,15 @@ export class Battle {
         if (this.moving) {
             this.elapsed += STEP;
             this.quiet = quiet ? this.quiet + STEP : 0;
-            if (this.elapsed >= .32 && (cue.velocity.length() <= 7 || this.elapsed >= 1.5)) this.rally = true;
             if (!this.pool.count) this.clearTime += STEP;
-            if (this.quiet + 1e-8 >= .2 || this.elapsed + 1e-8 >= 4 || this.clearTime >= .42 ||
+            if (this.quiet + 1e-8 >= .14 || this.elapsed + 1e-8 >= 3 || this.clearTime >= .42 ||
                 foul || cue.recovered || this.hp <= 0) this.stop();
         }
         return this.hp > 0 && (this.moving || this.pool.count > 0);
     };
 
     private stop() {
-        this.moving = this.rally = false;
+        this.moving = false;
         this.skills.banks = 0;
         this.pool.cue.body.clearState();
         this.pool.cue.velocity.set(0,0,0);
