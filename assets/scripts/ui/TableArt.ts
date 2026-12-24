@@ -55,7 +55,7 @@ export class TableArt {
         this.shade = this.material(shade, true, true);
         const floor = child(this.root, 'Club');
         floor.setPosition(0, -1.88, 0);
-        floor.setScale(46, 1, 55);
+        floor.setScale(110, 1, 64);
         this.render(floor, this.plane, this.material(club));
         const base = child(this.root, 'Table shadow');
         base.setScale(34, 1, 58);

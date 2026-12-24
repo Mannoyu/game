@@ -18,6 +18,7 @@ export function layer(parent: Node, name: string) {
 export function label(parent: Node, name: string, size: number, hex = '#fff5d9') {
     const node = layer(parent, name);
     const text = node.addComponent(Label);
+    text.string = '';
     text.fontSize = size;
     text.lineHeight = Math.ceil(size * 1.24);
     text.isBold = true;
@@ -99,6 +100,7 @@ export class Hud {
         for (let i = 0; i < 4; i++) this.badges.push(this.sprite(this.root, 'Skill', 240 * i, 275, 240, 240));
         this.header.node.setSiblingIndex(-1);
         this.level.node.setSiblingIndex(-1);
+        this.hint.node.setSiblingIndex(-1);
     }
 
     private frame(x: number, y: number, w: number, h: number) {
@@ -180,6 +182,8 @@ export class Hud {
         }
         if (xp > 0) rect(g,-186 + 40 * xp / 15,top - 21.5,80 * xp / 15,5,2,'#5bebc5');
         this.badges.forEach((badge, i) => {
+            badge.node.active = power === 0;
+            if (power) return;
             const x = (i - 1.5) * 128;
             badge.node.setPosition(x,bottom + 6);
             badge.color = color(levels[i] ? '#ffffff' : '#9caaaf');
@@ -190,15 +194,17 @@ export class Hud {
             disc(g,sign * 256,bottom + 6,4,'#e9be7c');
         }
         this.hint.node.setPosition(0,-this.unit * 9.13);
-        this.hint.string = power ? Math.round(power * 100) + '%' : hint;
+        this.hint.string = power ? '力度   ' + Math.round(power * 100) + '%' : hint;
         this.combo.node.setPosition(0,this.unit * 8.8);
         this.combo.fontSize = combo >= 5 ? 44 : 32;
         this.combo.lineHeight = combo >= 5 ? 54 : 42;
         this.combo.string = combo > 1 && !hint && !power ? combo + '  连击' : '';
         if (power) {
-            this.hint.node.setPosition(0,-this.unit * 8.75);
-            rect(g,0,-this.unit * 9.4,300,10,5,'#062824');
-            rect(g,150 * (power - 1),-this.unit * 9.4,300 * power,9,4,power > .88 ? '#ffc75b' : '#6dfac2');
+            this.hint.node.setPosition(0,bottom + 26);
+            rect(g,0,bottom + 6,472,96,18,'#0b1d22');
+            rect(g,0,bottom - 10,422,18,9,'#906b36');
+            rect(g,0,bottom - 10,418,14,7,'#06141b');
+            rect(g,207 * (power - 1),bottom - 10,414 * power,10,5,power > .88 ? '#ffc75b' : '#6dfac2');
         }
     }
 
