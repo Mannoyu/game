@@ -31,7 +31,6 @@ export class DressingRoom {
         this.rotation.set(this.camera.node.rotation);
         this.fov = this.camera.fov;
         this.elapsed = 0;
-        this.camera.fov = 26;
         this.hud.root.active = false;
         this.art.showcase(true);
         const fresh = this.game.style.fresh;
@@ -71,19 +70,29 @@ export class DressingRoom {
     update(dt: number, resized: boolean) {
         if (resized) this.draw();
         // Frame the corner pocket in the exposed part of the viewport on either aspect.
-        // One slow arc, then hold the frame for comparing the finishes.
-        this.elapsed = Math.min(1, this.elapsed + dt / 10);
-        const progress = this.elapsed * this.elapsed * (3 - 2 * this.elapsed);
-        const angle = .43 + .41 * progress;
-        const pitch = .625 - .13 * progress;
+        // Zero speed and acceleration at both ends. Lower the camera as it moves
+        // closer, keeping the numbers clear of the pocket and of each other.
+        this.elapsed = Math.min(1, this.elapsed + dt / 6);
+        const t = this.elapsed;
+        const progress = t * t * t * (t * (6 * t - 15) + 10);
+        const angle = (26 + 18 * progress) * Math.PI / 180;
+        const pitch = (36 - 8 * progress) * Math.PI / 180;
         const x = Math.sin(angle), z = Math.cos(angle);
         const rise = Math.sin(pitch), run = Math.cos(pitch);
         const cover = height / this.hud.height;
-        const span = Math.max(5.4 / (1 - cover), 6.22 * this.hud.height / this.hud.width) * (1 - .064 * progress);
+        const frameHeight = 5.58 - 1.27 * progress;
+        const span = Math.max(frameHeight / (1 - cover),
+            (6.98 - .89 * progress) * this.hud.height / this.hud.width);
         const shift = span * cover / 2;
-        const distance = span / (2 * Math.tan(this.camera.fov * Math.PI / 360));
-        this.target.set(4.29 + shift * rise * x, -.18 - shift * run, 10.55 + shift * rise * z);
+        const distance = frameHeight * 16 / 9 * 78 / 36;
+        this.camera.fov = 360 / Math.PI * Math.atan(span / (2 * distance));
+        // Keep the lens at the same point in the room as the source shot.
+        // Tilt the optical axis down to allow for the swatches below the image.
+        this.target.set(4.02 - .24 * progress, -.18, 10.69 - .15 * progress);
         this.eye.set(x * run, rise, z * run).multiplyScalar(distance).add(this.target);
+        this.target.x += shift * rise * x;
+        this.target.y -= shift * run;
+        this.target.z += shift * rise * z;
         this.camera.node.setPosition(this.eye);
         this.camera.node.lookAt(this.target);
         this.camera.camera.update();

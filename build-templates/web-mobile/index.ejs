@@ -119,6 +119,19 @@
         <canvas id="GameCanvas" oncontextmenu="event.preventDefault()" tabindex="0"></canvas>
       </div>
     </div>
+    <script>
+      // Keep Creator's choice of WebGL version. MSAA is fixed at context creation.
+      (() => {
+        const canvas = document.getElementById('GameCanvas');
+        const getContext = canvas.getContext.bind(canvas);
+        canvas.getContext = (api, options) => {
+          if (api !== 'webgl2' && api !== 'webgl') return getContext(api, options);
+          const attributes = { ...options, powerPreference: 'high-performance' };
+          if (window.frameElement.hasAttribute('data-software')) attributes.antialias = false;
+          return getContext(api, attributes);
+        };
+      })();
+    </script>
     <%- include(cocosTemplate, {}) %>
   </template>
   <script>
@@ -131,6 +144,18 @@
     const originalTagline = tagline.textContent;
     button.addEventListener('click', () => start(false));
     styleButton.addEventListener('click', () => start(true));
+    let software;
+    function softwareRenderer() {
+      const probe = document.createElement('canvas');
+      probe.width = probe.height = 1;
+      const gl = probe.getContext('webgl', { powerPreference: 'high-performance' });
+      if (!gl) return false;
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      const renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      const release = gl.getExtension('WEBGL_lose_context');
+      if (release) release.loseContext();
+      return /SwiftShader|llvmpipe|softpipe|Microsoft Basic Render Driver/i.test(renderer);
+    }
     function start(dressing) {
       button.disabled = styleButton.disabled = true;
       loading.textContent = dressing ? '正在加载球房…' : '正在加载球桌…';
@@ -138,10 +163,16 @@
       frame.name = dressing ? 'ragebreak:style' : 'ragebreak:play';
       frame.title = '狂暴清台';
       frame.allow = 'fullscreen';
-      // Bound the drawing buffer on high-DPI desktop and mobile screens.
+      // Keep a stable resolution for each session once the game meets its frame budget.
+      if (software === undefined) software = softwareRenderer();
+      if (software) frame.setAttribute('data-software', '');
+      const minimumPixels = software ? 320000 : 480000;
+      let pixelBudget = software ? 640000 : 1440000;
+      function screenPixels() {
+        return innerWidth * innerHeight * Math.min(2,devicePixelRatio) ** 2;
+      }
       function fit() {
-        const pixels = innerWidth * innerHeight * Math.min(2,devicePixelRatio) ** 2;
-        const scale = Math.max(1, Math.sqrt(pixels / 1440000));
+        const scale = Math.max(1, Math.sqrt(screenPixels() / pixelBudget));
         frame.style.width = Math.ceil(innerWidth / scale) + 'px';
         frame.style.height = Math.ceil(innerHeight / scale) + 'px';
         frame.style.transform = 'scale(' + scale + ')';
@@ -169,6 +200,10 @@
         if (event.source !== frame.contentWindow || event.origin !== location.origin) return;
         if (event.data === 'ragebreak:menu') return returnToMenu(false);
         if (event.data === 'ragebreak:error') return retry();
+        if (event.data === 'ragebreak:reduce') {
+          pixelBudget = Math.max(minimumPixels, Math.min(screenPixels(), pixelBudget) * .7);
+          return fit();
+        }
         if (event.data !== 'ragebreak:ready') return;
         clearTimeout(timeout);
         loading.hidden = true;

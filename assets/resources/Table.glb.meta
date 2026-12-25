@@ -5,6 +5,132 @@
   "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c",
   "files": [],
   "subMetas": {
+    "90450": {
+      "importer": "gltf-mesh",
+      "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@90450",
+      "displayName": "",
+      "id": "90450",
+      "name": "Pocket5.mesh",
+      "userData": {
+        "gltfIndex": 5,
+        "triangleCount": 11154
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "6f571": {
+      "importer": "gltf-mesh",
+      "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@6f571",
+      "displayName": "",
+      "id": "6f571",
+      "name": "Pocket0.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 11134
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "ac088": {
+      "importer": "gltf-mesh",
+      "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@ac088",
+      "displayName": "",
+      "id": "ac088",
+      "name": "Pocket1.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 6887
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "e38ab": {
+      "importer": "gltf-mesh",
+      "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@e38ab",
+      "displayName": "",
+      "id": "e38ab",
+      "name": "Pocket2.mesh",
+      "userData": {
+        "gltfIndex": 2,
+        "triangleCount": 11193
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "06a43": {
+      "importer": "gltf-mesh",
+      "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@06a43",
+      "displayName": "",
+      "id": "06a43",
+      "name": "Pocket3.mesh",
+      "userData": {
+        "gltfIndex": 3,
+        "triangleCount": 11175
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "1b1f5": {
+      "importer": "gltf-mesh",
+      "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@1b1f5",
+      "displayName": "",
+      "id": "1b1f5",
+      "name": "Pocket4.mesh",
+      "userData": {
+        "gltfIndex": 4,
+        "triangleCount": 6906
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "6f339": {
+      "importer": "gltf-mesh",
+      "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@6f339",
+      "displayName": "",
+      "id": "6f339",
+      "name": "Slate.mesh",
+      "userData": {
+        "gltfIndex": 6,
+        "triangleCount": 2555
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
     "d015e": {
       "importer": "gltf-mesh",
       "uuid": "9e5cd06b-1459-4728-a5be-2ea646b24d9c@d015e",
@@ -12,8 +138,8 @@
       "id": "d015e",
       "name": "Table.mesh",
       "userData": {
-        "gltfIndex": 0,
-        "triangleCount": 58780
+        "gltfIndex": 7,
+        "triangleCount": 7214
       },
       "ver": "1.1.1",
       "imported": true,
@@ -62,6 +188,13 @@
     },
     "assetFinder": {
       "meshes": [
+        "9e5cd06b-1459-4728-a5be-2ea646b24d9c@6f571",
+        "9e5cd06b-1459-4728-a5be-2ea646b24d9c@ac088",
+        "9e5cd06b-1459-4728-a5be-2ea646b24d9c@e38ab",
+        "9e5cd06b-1459-4728-a5be-2ea646b24d9c@06a43",
+        "9e5cd06b-1459-4728-a5be-2ea646b24d9c@1b1f5",
+        "9e5cd06b-1459-4728-a5be-2ea646b24d9c@90450",
+        "9e5cd06b-1459-4728-a5be-2ea646b24d9c@6f339",
         "9e5cd06b-1459-4728-a5be-2ea646b24d9c@d015e"
       ],
       "skeletons": [],

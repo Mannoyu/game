@@ -11,38 +11,81 @@ const scale = 10;
 export class MiniMap {
     private readonly g: Graphics;
     private readonly point = new Vec3();
+    private readonly frame: Graphics;
+    private obscured = false;
+    private zoom = 1;
     private x = 0;
     private y = 0;
 
-    constructor(private hud: Hud, table: TableGeometry) {
+    constructor(private hud: Hud, private table: TableGeometry) {
         const root = layer(hud.root, 'Table overview');
-        const frame = root.addComponent(Graphics);
+        this.frame = root.addComponent(Graphics);
         this.g = layer(root, 'Balls and path').addComponent(Graphics);
-        rect(frame,0,-4,150,270,18,'#030b10ad');
-        rect(frame,0,0,148,268,18,'#d3aa68');
-        rect(frame,0,0,144,264,16,'#142226');
-        rect(frame,0,0,130,250,12,'#325d51');
-        rect(frame,0,0,120,240,9,'#0c473d');
+        this.drawFrame();
+    }
+
+    private drawFrame() {
+        const frame = this.frame;
+        frame.clear();
+        if (this.obscured) {
+            // Cocos Graphics batches the fill colours directly. Use a single
+            // translucent backing so the stacked borders cannot hide the ball.
+            rect(frame,0,0,148,268,18,'#061f2442');
+            frame.strokeColor = color('#d3aa6896');
+            frame.lineWidth = 2;
+            frame.roundRect(-74,-134,148,268,18);
+            frame.stroke();
+        } else {
+            rect(frame,0,-4,150,270,18,'#030b10ad');
+            rect(frame,0,0,148,268,18,'#d3aa68');
+            rect(frame,0,0,144,264,16,'#142226');
+            rect(frame,0,0,130,250,12,'#325d51');
+            rect(frame,0,0,120,240,9,'#0c473d');
+        }
         rect(frame,0,-70,116,1,0,'#518471');
         disc(frame,0,0,2,'#629d88');
-        for (const p of table.holes) {
+        for (const p of this.table.holes) {
             disc(frame,p.x*scale,-p.z*scale,8,'#b49157');
             disc(frame,p.x*scale,-p.z*scale,6.5,'#060d11');
         }
     }
 
     locate(p: Vec2) {
-        const dx = p.x - this.x;
-        const dy = this.y - p.y;
+        const dx = (p.x - this.x) / this.zoom;
+        const dy = (this.y - p.y) / this.zoom;
         if (Math.abs(dx) > 78 || Math.abs(dy) > 138) return null;
         return this.point.set(dx / scale, 0, dy / scale);
     }
 
     draw(active: Ball[], cue: Ball, direction: Vec3, path: AimSegment[]) {
         const g = this.g;
-        this.x = this.hud.width/2 - 94;
-        this.y = this.hud.top - 216;
-        g.node.parent!.setPosition(this.x,this.y);
+        const zoom = this.hud.width < 900 ? .735 : 1;
+        const centerX = this.hud.width/2 - 16 - 74*zoom;
+        const centerY = this.hud.top - 61 - 134*zoom;
+        if (zoom !== this.zoom || centerX !== this.x || centerY !== this.y) {
+            this.zoom = zoom;
+            this.x = centerX;
+            this.y = centerY;
+            g.node.parent!.setScale(zoom, zoom, 1);
+            g.node.parent!.setPosition(centerX, centerY);
+        }
+        // A small hysteresis prevents flicker along the edge of the map.
+        let obscured = false;
+        for (const ball of active) {
+            const p = this.hud.project(ball.position, this.point);
+            if (!this.hud.visible(p)) continue;
+            const dx = Math.abs(p.x-this.x) - 74*this.zoom;
+            const dy = Math.abs(p.y-this.y) - 134*this.zoom;
+            const gap = Math.max(dx,dy) - this.hud.diameter(p.z)*.5;
+            if (gap < (this.obscured ? 28 : 8)) {
+                obscured = true;
+                break;
+            }
+        }
+        if (obscured !== this.obscured) {
+            this.obscured = obscured;
+            this.drawFrame();
+        }
         g.clear();
         const x = cue.position.x * scale;
         const y = -cue.position.z * scale;

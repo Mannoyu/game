@@ -1,7 +1,7 @@
 import { Vec3 } from 'cc';
 import { goods, rage, stats } from '../../config/Rules';
 import { Ball, Contact, PhysicsTable } from '../gameplay/PhysicsTable';
-import { distance, STEP } from '../gameplay/TableGeometry';
+import { distance, distanceSquared, STEP } from '../gameplay/TableGeometry';
 import { WaveManager } from '../gameplay/WaveManager';
 import { Skills } from './Skills';
 
@@ -127,8 +127,8 @@ export class Battle {
         for (const ball of this.table.active) {
             if (ball.role !== 'enemy') continue;
             const p = ball.position;
-            const speed = ball.velocity.length();
-            ball.flying = speed >= 2;
+            ball.flying = ball.velocity.lengthSqr() >= 4;
+            if (ball.flying && !radius) continue;
             const v = this.steer.set(ball.velocity);
             if (!ball.flying) {
                 const gap = distance(p, cue.position);
@@ -138,28 +138,28 @@ export class Battle {
             }
             if (radius) {
                 let nearest: Vec3 | undefined;
-                let range = radius;
+                let nearestSquared = radius * radius;
                 for (const h of this.table.geometry.holes) {
-                    const d = distance(p, h);
-                    if (d < range) {
-                        range = d;
+                    const d = distanceSquared(p, h);
+                    if (d < nearestSquared) {
+                        nearestSquared = d;
                         nearest = h;
                     }
                 }
-                if (nearest && range > 0) {
-                    const acceleration = (ball.flying ? 22 * STEP : 1.9) / range;
+                if (nearest && nearestSquared > 0) {
+                    const acceleration = (ball.flying ? 22 * STEP : 1.9) / Math.sqrt(nearestSquared);
                     v.x += (nearest.x - p.x) * acceleration;
                     v.z += (nearest.z - p.z) * acceleration;
                 }
             }
-            if (!ball.flying || radius) ball.body.setLinearVelocity(v);
+            ball.body.setLinearVelocity(v);
         }
     };
 
-    private attack(ball: Ball) {
+    private attack(ball: Ball, canAttack: boolean) {
         const cue = this.pool.cue;
-        if (ball.flying || ball.velocity.length() >= 2 || cue.velocity.length() >= 6 ||
-            distance(ball.position, cue.position) >= 1.5 || cue.pocket) {
+        if (!canAttack || ball.flying || ball.velocity.lengthSqr() >= 4 ||
+            distanceSquared(ball.position, cue.position) >= 1.5 * 1.5) {
             ball.warning = 0;
             return;
         }
@@ -265,7 +265,8 @@ export class Battle {
         if (this.moving) for (const contact of this.table.contacts) this.collide(contact);
         const cue = this.pool.cue;
         const foul = !!cue.pocket;
-        let quiet = cue.velocity.length() < .2;
+        const cueSpeedSquared = cue.velocity.lengthSqr();
+        let quiet = cueSpeedSquared < .2 * .2;
         // Delay removals until all overlaps, deaths and shockwaves share the same snapshot.
         for (const ball of this.table.active) {
             if (ball.role === 'split') {
@@ -277,11 +278,16 @@ export class Battle {
                 this.explosion(ball);
             }
         }
-        for (const ball of this.deaths) this.reward(ball);
-        this.deaths.clear();
-        for (const ball of this.discard) this.pool.recycle(ball);
-        this.discard.clear();
-        for (const ball of this.table.active) if (ball.role === 'enemy') this.attack(ball);
+        if (this.deaths.size) {
+            for (const ball of this.deaths) this.reward(ball);
+            this.deaths.clear();
+        }
+        if (this.discard.size) {
+            for (const ball of this.discard) this.pool.recycle(ball);
+            this.discard.clear();
+        }
+        const canAttack = !foul && cueSpeedSquared < 36;
+        for (const ball of this.table.active) if (ball.role === 'enemy') this.attack(ball, canAttack);
         if (this.splitPending) {
             if (!foul) this.pool.split(this.skills.split);
             this.splitPending = false;

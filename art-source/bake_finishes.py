@@ -50,11 +50,17 @@ def surface_atlas():
     # B: low-frequency changes in the lay of the pile along the length of the table.
     nap = .5 + .14 * noise(u, v, 9, 5) + .106 * noise(u, v, 31, 17) + .114 * noise(u, v, 73, 57)
     walnut += .052 * noise(cut, v, 380, 86) + .056 * noise(cut, v, 74, 3)
+    # Follow the direction of the cut with open pores and a soft ribbon figure.
+    ribbon = np.sin(2 * np.pi * (cut * 7 + .33 * np.sin(2 * np.pi * (v + cut * 3))))
+    walnut += .065 * ribbon - .19 * np.clip((-pores - .48) * 3, 0, 1)
     phase = .095 * noise(u + v, v, 226, 95) + .54 * nap
     warp = np.sin(2 * np.pi * (u * 127 + v * 95 + phase))
     weft = np.cos(2 * np.pi * (v * 137 - u * 93 + phase))
-    cloth = .5 + fibre + .082 * warp + .04 * weft + .061 * slub
-    pixels(np.dstack((walnut, cloth, nap))).save(assets / 'Walnut.jpg', quality=91, subsampling=0)
+    # A few longer fibres catch grazing light across the fine, broken twill.
+    tips = np.maximum(strands - .19, 0)
+    comb = tips + np.roll(tips, 1, axis=0) + np.roll(tips, (2, 1), axis=(0, 1))
+    cloth = .48 + fibre + .077 * warp + .05 * weft + .074 * slub + 1.2 * comb
+    pixels(np.dstack((walnut, cloth, nap))).save(assets / 'Walnut.jpg', quality=95, subsampling=0)
 
 
 def club_floor():
@@ -75,10 +81,17 @@ def club_floor():
     floor = oak[:, :, None] * np.array([.172, .112, .082])
     edge = np.abs(np.dstack((x, z))) - (11.5, 17.5)
     radius = np.linalg.norm(np.maximum(edge, 0), axis=2)
-    rug = np.array([.036, .098, .104]) * (1 + noise(u, v, 413, 480) * .12)[:, :, None]
+    weave = noise(u, v, 413, 480)
+    rug = np.array([.048, .121, .132]) * (1 + weave * .21)[:, :, None]
     floor = np.where((radius < 3.9)[:, :, None], rug, floor)
     braid = np.exp(-((radius - 3.53) / .058) ** 2) + .57 * np.exp(-((radius - 3.24) / .1) ** 2)
     floor += braid[:, :, None] * [.245, .128, .035]
+    # A woven diamond border at the edge of the runner. Keep the centre quiet
+    # so its texture does not compete with the sights on the rail.
+    along = np.where(edge[:, :, 0] > edge[:, :, 1], z, x)
+    lozenge = abs((along * .91) % 1 - .5) + abs(radius - 2.62)
+    trim = np.exp(-((lozenge - .37) / .061)**2)
+    floor += trim[:, :, None] * [.098,.065,.035]
     # Raked light pools fade into a blue-black perimeter beyond the table.
     warm = np.exp(-((x + 12) / 8) ** 2 - ((z - 5) / 21) ** 2)
     cool = np.exp(-((x - 10) / 10) ** 2 - ((z + 8) / 17) ** 2)
@@ -87,9 +100,29 @@ def club_floor():
     cast *= 1 - .87 * np.exp(-feet / 2.4)
     floor *= (.44 + .84 * warm + .56 * cool)[:, :, None] * cast[:, :, None]
     floor += warm[:, :, None] * [.036,.018,.006] + cool[:, :, None] * [.002,.014,.029]
-    fade = np.clip((30 - np.maximum(abs(x), abs(z))) / 9, 0, 1)
+    # Window spill and the shadow of the apron land on both rug and parquet.
+    window = np.exp(-((x - 13.6)/8)**2 - ((z + 4.4)/15)**2)
+    bars = np.clip((abs(((z-.36*x)/3.6) % 1 - .5) - .062) * 5, 0, 1)
+    floor += (window * bars * cast)[:, :, None] * [.057,.085,.107]
+    floor += (warm * cast * (1 + .32 * grain))[:, :, None] * [.064,.031,.012]
+    # The brass uprights are 14 diameters apart along the booth and 11 across.
+    side = np.exp(-((abs(x)-20)/4.8)**2 - (np.sin(z*np.pi/14)/.39)**2)
+    end = np.exp(-((abs(z)-25)/5.6)**2 - (np.sin(x*np.pi/11)/.38)**2)
+    floor += ((side+end) * (.87 + .13 * grain))[:, :, None] * [.187,.091,.039]
+    fade = np.clip((34 - np.maximum(abs(x), abs(z))) / 6, 0, 1)
     floor = floor * fade[:, :, None] + np.array([.012,.026,.032])
-    pixels(floor).filter(ImageFilter.GaussianBlur(1.45)).save(assets / 'Club.jpg', quality=94)
+    pixels(floor).filter(ImageFilter.GaussianBlur(.86)).save(assets / 'Club.jpg', quality=94)
+
+    # The elevation comes from render_detail.py -- salon. Bake soft focus and
+    # the opal lamp glow here, outside the mobile frame budget.
+    elevation = assets.parents[1] / 'temp/royal-salon.png'
+    if elevation.exists():
+        with Image.open(elevation) as wall:
+            image = wall.convert('RGB')
+            soft = np.asarray(image.filter(ImageFilter.GaussianBlur(3.8))) / 255.
+            glow = np.asarray(image.filter(ImageFilter.GaussianBlur(21))) / 255.
+            lifted = np.power(soft, .76) * .78 + glow * .3
+            pixels(lifted).save(assets / 'Salon.jpg', quality=93, subsampling=0)
 
 
 def studio():
@@ -106,7 +139,7 @@ def studio():
     ceiling = np.clip(height, 0, 1) ** 2
     bounce = np.clip(-height, 0, 1) ** .7
     room = np.array([.032, .038, .047]) + ceiling * [.115, .126, .148] + bounce * [.035, .177, .13]
-    room += np.exp(-((height - .02) / .023) ** 2) * [.135, .088, .048]
+    room += np.exp(-((height - .07) / .16) ** 2) * [.032, .024, .021]
 
     def panel(centre, width, length, colour):
         axis = np.array(centre) / np.linalg.norm(centre)
@@ -116,25 +149,20 @@ def studio():
         depth = direction @ axis
         px = (direction @ across) / width
         py = (direction @ up) / length
-        # Rounded lamp covers with a softbox skirt and a broader reflected halo.
-        radius = (px ** 6 + py ** 6) ** (1 / 6) / np.maximum(depth, .05)
-        light = .79 * np.clip((1.12 - radius) / .23, 0, 1)
-        light += .17 * np.exp(-radius ** 2 * .65) + .074 * np.exp(-radius ** 2 * .082)
+        radius = (px ** 4 + py ** 4) ** .25 / np.maximum(depth, .05)
+        light = .78 * np.exp(-radius ** 3 * 1.12) + .22 * np.exp(-radius ** 2 * .29)
         room[:] += (light * (depth > 0))[:, :, None] * colour
 
-    # Rectangular sources occupy the same sides of the room as the Royal.blend area lights.
-    panel((-6, 14, -4), .35, .195, (1, .972, .88))
-    panel((6, 10, 3), .225, .19, (.87, .94, 1))
-    panel((0, 7, -15), .40, .064, (.72, .84, .94))
-    panel((-10, 3, 9), .31, .039, (.89, .717, .504))
-    panel((1, 4, 19), .206, .033, (1, .842, .654))
-    panel((12, 4, -4), .425, .043, (.68, .805, .895))
+    # The ceiling diffuser is intersected analytically in ClubSurface. This probe
+    # only holds the broad reflection of the window and the opposite walnut wall.
+    panel((16, 7, 6), .35, .49, (.31, .398, .485))
+    panel((-15, 5, 9), .69, .33, (.232, .154, .089))
     # Dark timber wall panels, warm wall lamps and muted blue window transoms.
     azimuth = np.arctan2(direction[:, :, :1], direction[:, :, 2:])
     belt = np.exp(-((height - .145) / .1) ** 2)
     room += belt * (.52 + .48 * np.cos(azimuth * 24)) * [.066, .044, .028]
     sconces = np.maximum(0, np.cos(azimuth * 11)) ** 28
-    room += sconces * np.exp(-((height - .16) / .042) ** 2) * [.61, .367, .139]
+    room += sconces * np.exp(-((height - .16) / .092) ** 2) * [.133, .072, .026]
     room += np.exp(-((height - .34) / .08) ** 2) * (.5 + .5 * np.cos(azimuth * 14)) * [.049, .081, .116]
     pixels(room).save(assets / 'Studio.jpg', quality=95, subsampling=0)
 
@@ -175,18 +203,13 @@ def metal_finishes():
         feather = np.clip(.5 - np.maximum(dx, dy) / softness, 0, 1)
         light[:] += (feather * feather * (3 - 2 * feather))[:, :, None] * intensity
 
-    card((-.84, .61, -1), .235, .46, .53, (6.7, 6.43, 5.81))
-    card((-.19, .46, -1), .24, .44, .4, (.61, .67, .78))
-    card((.17, .98, -1), .097, .38, .25, (2.81, 3.03, 3.4))
-    card((.76, .76, -.64), .54, .35, .49, (2.05, 2.28, 2.62))
-    card((0, .28, 1), .85, .088, .12, (4.5, 4.21, 3.75))
-    card((-.64, .79, .63), .25, .52, .26, (2.1, 2., 1.81))
-    card((1, .19, -.08), .085, .47, .14, (6.9, 7.3, 8.5))
-    card((-1, .2, .04), .07, .39, .11, (6.7, 6.15, 5.48))
+    card((16, 7, 6), .37, .51, .45, (2.28, 2.71, 3.39))
+    card((-15, 5, 9), .72, .35, .48, (1.65, 1.31, .98))
+    card((-.67, .61, -1), .62, .32, .86, (1.78, 1.69, 1.55))
     # Low, elongated bounce sources read along the vertical, curved apron.
     card((-.61, -.36, 1), .154, .58, .26, (2.2, 1.96, 1.6))
     card((-.13, -.58, 1), .19, .55, .29, (.42, .42, .48))
-    card((.51, -.36, 1), .086, .81, .163, (5.18, 5.8, 6.7))
+    card((.51, -.36, 1), .21, .81, .37, (2.58, 2.85, 3.16))
     card((1, -.7, .28), .52, .36, .37, (.6, .64, .7))
     card((1, -.45, -.62), .185, .92, .25, (2.55, 2.19, 1.71))
     card((-.22, -.5, -1), .55, .21, .36, (.52, .54, .62))
@@ -199,12 +222,14 @@ def contact_shadow():
     x, z = (u - .5) * 2.55, (v - .5) * 2.55
     radius_sq = x * x + z * z
     # Tight contact at the foot, with a broader lobe cast away from the key.
-    contact = .73 * np.exp(-radius_sq / .046)
-    penumbra = .228 * np.exp(-radius_sq / .306)
-    cast = .343 * np.exp(-((x - .33) ** 2 / .283 + z ** 2 / .192))
-    opacity = (contact + penumbra + cast) * np.clip((1.52 - radius_sq) * 2, 0, 1)
+    contact = .84 * np.exp(-radius_sq / .042)
+    penumbra = .172 * np.exp(-radius_sq / .27)
+    # Cone of the overhead diffuser. Its near edge is tighter than the far edge.
+    spread = np.clip(.47 + x * .118, .32, .61)
+    cast = .499 * np.exp(-(((x - .425) / .622) ** 2 + (z / spread) ** 2) ** 2.2)
+    opacity = (contact + penumbra + cast) * np.clip((1.59 - radius_sq) * 2, 0, 1)
     shadow = np.zeros((*u.shape, 4), dtype=np.float32)
-    shadow[:, :, :3] = [.009, .031, .03]
+    shadow[:, :, :3] = [.001, .039, .031]
     shadow[:, :, 3] = opacity
     pixels(shadow).save(assets / 'Shade.png', optimize=True)
 

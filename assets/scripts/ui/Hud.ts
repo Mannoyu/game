@@ -31,6 +31,15 @@ export function label(parent: Node, name: string, size: number, hex = '#fff5d9')
     return text;
 }
 
+// Rasterize the first shot's glyphs while the loading cover is still up.
+// Creator keys its CHAR cache by size, outline and colour as well as character.
+export function warmGlyphs(text: Label, hex: string, glyphs: string) {
+    text.color = color(hex);
+    text.string = glyphs;
+    text.updateRenderData(true);
+    text.string = '';
+}
+
 export function rect(g: Graphics, x: number, y: number, w: number, h: number, r: number, hex: string) {
     g.fillColor = color(hex);
     g.roundRect(x - w / 2, y - h / 2, w, h, Math.min(w / 2, r));
@@ -103,6 +112,11 @@ export class Hud {
         this.hint.enableOutline = true;
         this.hint.outlineColor = color('#05251e');
         this.hint.outlineWidth = 2;
+        warmGlyphs(this.hint, '#ffe4ac', '后拉蓄力松手击球出杆0123456789%');
+        warmGlyphs(this.hint, '#ffdba3', '滚动中·停球后出杆');
+        warmGlyphs(this.focus, '#82e6ce', '狂暴0123456789%');
+        this.combo.fontSize = 34;
+        warmGlyphs(this.combo, '#ffd17b', '234连击');
         this.resize();
     }
 
@@ -157,12 +171,15 @@ export class Hud {
         const clipped = PREVIEW && typeof window !== 'undefined' ? window.innerWidth * window.devicePixelRatio : width;
         this.width = Math.min(width, clipped) * this.scale;
         this.shade.clear();
+        const wide = this.width > 1490;
+        const rowHeight = wide ? 3 : 7;
         for (const sign of [-1,1]) {
             for (let i = 0; i < 40; i++) {
-                const alpha = Math.round(234 * (1 - i / 40) ** 1.25);
+                const alpha = Math.round((wide ? 119 : 196) * (1 - i / 40) ** 1.49);
                 const hex = ('0' + alpha.toString(16)).slice(-2);
                 this.shade.fillColor = color('#031116' + hex);
-                this.shade.rect(-this.width / 2, sign * (this.height/2 - (i+.5)*7) - 3.6, this.width, 7);
+                this.shade.rect(-this.width/2, sign * (this.height/2 - (i+.5)*rowHeight) - rowHeight/2,
+                    this.width, rowHeight);
                 this.shade.fill();
             }
         }
@@ -195,6 +212,7 @@ export class Hud {
     }
 
     get top() { return this.height/2 - 80; }
+    private get statusX() { return this.width > 1490 ? 360 - this.width/2 : 0; }
 
     status(game: GameManager, shot: ShotController) {
         const battle = game.battle;
@@ -209,28 +227,31 @@ export class Hud {
         const ready = game.canAim && !shot.striking;
         const top = this.top;
         const bottom = -top;
-        const info = [hp, wave, level, xp, combo, moving, shotId, ready, aiming, power, seconds, remaining, battle.charge, ...levels].join('/');
+        // On wide screens keep the cue's entire draw and the near pocket clear.
+        const controlX = this.width > 1490 ? -this.width/2 + 330 : 0;
+        const info = [hp, wave, level, xp, combo, moving, shotId, ready, aiming, shot.striking, power, seconds, remaining, battle.charge, ...levels].join('/');
         if (info === this.last) return;
         this.last = info;
         const g = this.header;
         g.clear();
-        this.trim.node.setPosition(0, top);
+        const statusX = this.statusX;
+        this.trim.node.setPosition(statusX, top);
         this.wave.string = (wave < 10 ? '0' : '') + wave + ' / ' + waves.length;
-        this.wave.node.setPosition(0, top - 14);
-        this.level.node.setPosition(-217, top - 21);
+        this.wave.node.setPosition(statusX, top - 14);
+        this.level.node.setPosition(statusX - 217, top - 21);
         this.level.string = 'Lv.' + level;
         this.counter.forEach((sprite, i) => {
             const digit = i ? remaining % 10 : Math.floor(remaining / 10);
             sprite.spriteFrame = this.frame(7 + 90 * digit, 536, 90, 110);
-            sprite.node.setPosition(188 + i * 22, top - 1);
+            sprite.node.setPosition(statusX + 188 + i * 22, top - 1);
         });
         for (let i = 0; i < 5; i++) {
-            const x = -226 + i * 26.3;
+            const x = statusX - 226 + i * 26.3;
             rect(g,x,top + 9,23,13,2,i < hp ? '#bc3336' : '#46252a');
             if (i < hp) rect(g,x,top + 12,23,6,2,'#ff7062');
         }
         const progress = xp / battle.nextLevelXP;
-        if (xp > 0) rect(g,-186 + 40 * progress,top - 21.5,80 * progress,5,2,'#5bebc5');
+        if (xp > 0) rect(g,statusX - 186 + 40 * progress,top - 21.5,80 * progress,5,2,'#5bebc5');
         this.combo.node.setPosition(0,top - 119);
         this.combo.fontSize = combo >= 5 ? 44 : 34;
         this.combo.lineHeight = combo >= 5 ? 56 : 44;
@@ -238,7 +259,7 @@ export class Hud {
         this.badges.forEach((badge, i) => {
             badge.node.active = !aiming;
             if (aiming) return;
-            const x = (i - 1.5) * 110;
+            const x = controlX + (i - 1.5) * 110;
             badge.node.setScale(.76,.76,1);
             badge.node.setPosition(x,bottom + 10);
             badge.color = color(levels[i] ? '#ffffff' : '#93a3a4');
@@ -246,24 +267,24 @@ export class Hud {
         });
         const y = bottom + 100;
         const accent = battle.raging ? '#ffba5b' : '#82e6ce';
-        rect(g,0,y,570,54,14,'#061b20ed');
-        this.focus.node.setPosition(-181,y);
+        rect(g,controlX,y,570,54,14,'#061b20ed');
+        this.focus.node.setPosition(controlX-181,y);
         this.focus.color = color(accent);
         this.focus.string = battle.raging ? '狂暴  ' + (seconds / 10).toFixed(1) + ' 秒' : '狂暴  ' + battle.charge + '%';
-        rect(g,83,y,360,15,7,'#35505a');
-        if (meter > 0) rect(g,-97 + 180 * meter,y,360 * meter,15,7,accent);
-        for (let i = 1; i < 4; i++) rect(g,-97 + 90 * i,y,3,16,0,'#122b2f');
+        rect(g,controlX+83,y,360,15,7,'#35505a');
+        if (meter > 0) rect(g,controlX-97 + 180 * meter,y,360 * meter,15,7,accent);
+        for (let i = 1; i < 4; i++) rect(g,controlX-97 + 90 * i,y,3,16,0,'#122b2f');
         if (aiming) {
-            rect(g,0,bottom + 3,570,106,16,'#071a20ee');
-            this.hint.node.setPosition(0,bottom + 24);
+            rect(g,controlX,bottom + 3,570,106,16,'#071a20ee');
+            this.hint.node.setPosition(controlX,bottom + 24);
             this.hint.color = color('#ffe4ac');
             const mode = battle.raging ? '子弹时间  ·  ' : '';
             this.hint.string = shot.striking ? '出杆' : mode + (power ? '松手击球  ' + power + '%' : '后拉蓄力');
-            rect(g,0,bottom - 15,508,14,7,'#284448');
-            if (power) rect(g,254 * (power / 100 - 1),bottom - 15,508 * power / 100,14,7,power > 88 ? '#ffc75b' : '#6dfac2');
+            rect(g,controlX,bottom - 15,508,14,7,'#284448');
+            if (power) rect(g,controlX + 254 * (power / 100 - 1),bottom - 15,508 * power / 100,14,7,power > 88 ? '#ffc75b' : '#6dfac2');
             return;
         }
-        this.hint.node.setPosition(0,bottom + 161);
+        this.hint.node.setPosition(controlX,bottom + 161);
         this.hint.color = color(ready && !battle.raging ? '#a3ffdf' : '#ffdba3');
         if (!shotId) this.hint.string = '向后拖动击球  ·  点小地图转向';
         else if (!remaining) this.hint.string = '清台';
@@ -271,16 +292,16 @@ export class Hud {
         else this.hint.string = battle.raging ? '子弹时间  ·  可连续出杆' : '可以击球';
     }
 
-    isPause(point: Vec2) { return Math.hypot(point.x - 295, point.y - this.top) <= 46; }
+    isPause(point: Vec2) { return Math.hypot(point.x - this.statusX - 295, point.y - this.top) <= 46; }
 
     guide(path: AimSegment[], cue: Ball, time: number) {
         const g = this.aim;
         g.clear();
-        const radius = this.diameter(this.depth(cue.position)) * .5;
+        const pos = this.project(cue.position);
+        const radius = this.diameter(pos.z) * .5;
         if (!path.length) {
-            const pos = this.project(cue.position, this.temp);
             const r = radius + 9 + 2 * Math.sin(time*3);
-            g.strokeColor = color('#97ffdfed');
+            g.strokeColor = color('#fff1c4d6');
             g.lineWidth = 2.5;
             for (let i=0; i<4; i++) {
                 const a = Math.PI/2*i + Math.PI/4;
@@ -292,21 +313,39 @@ export class Hud {
         for (const segment of path) {
             const length = Vec3.distance(segment.start,segment.end);
             const stop = segment.kind === 'ball' ? .5 : .08;
+            const b = this.project(segment.end);
+            const ghost = segment.kind === 'ball' ? this.diameter(b.z) * .5 : 0;
             for (let i = segment === path[0] ? .62 : .16; i < length - stop; i += .22) {
                 const p = Vec3.lerp(this.temp,segment.start,segment.end,i / length);
                 this.project(p,p);
-                if (this.visible(p)) disc(g,p.x,p.y,Math.min(5,this.diameter(p.z)*.035),'#fff8ddb8');
+                // World spacing foreshortens at the address angle. Clip in screen
+                // space too, so the guide never paints on the two silhouettes.
+                if (!this.visible(p) || Math.hypot(p.x-pos.x, p.y-pos.y) < radius+7 ||
+                    Math.hypot(p.x-b.x, p.y-b.y) < ghost+6) continue;
+                const size = Math.min(4.3,this.diameter(p.z)*.03);
+                disc(g,p.x,p.y,size+1.4,'#14261e65');
+                disc(g,p.x,p.y,size,'#fff5d6e6');
             }
-            const b = this.project(segment.end);
             if (!this.visible(b)) continue;
             if (segment.kind === 'rail') disc(g, b.x, b.y, 8, '#ffc561', 3);
             if (segment.kind === 'ball') {
-                disc(g, b.x, b.y, this.diameter(b.z)*.5, '#fff9de', 2.5);
-                const end = this.project(Vec3.scaleAndAdd(new Vec3(), segment.end, segment.normal!, 2.65));
-                g.strokeColor = color('#ffd16f');
-                g.lineWidth = 4;
-                const start = this.project(Vec3.scaleAndAdd(new Vec3(), segment.end, segment.normal!, 1.78));
+                const end = this.project(Vec3.scaleAndAdd(new Vec3(), segment.end, segment.normal!, 2.94));
+                const start = this.project(Vec3.scaleAndAdd(new Vec3(), segment.end, segment.normal!, 1));
                 if (start.z < 1 || end.z < 1) continue;
+                // Draw only the uncovered part of the ghost ball. A full circle
+                // would cut across the target number in a low, straight shot.
+                const heading = Math.atan2(start.y - b.y, start.x - b.x);
+                const gap = Math.hypot(start.x - b.x, start.y - b.y);
+                const halfArc = Math.acos(Math.min(1, gap / (ghost + this.diameter(start.z)*.5)));
+                g.strokeColor = color('#fff4cdd9');
+                g.lineWidth = 2.7;
+                g.arc(b.x, b.y, ghost, heading + halfArc, heading + 2*Math.PI - halfArc, true);
+                g.stroke();
+                g.strokeColor = color('#ffd16f');
+                g.lineWidth = 3;
+                const offset = (this.diameter(start.z) * .5 + 5) / Math.max(.001, Math.hypot(end.x-start.x,end.y-start.y));
+                if (offset >= 1) continue;
+                Vec3.lerp(start, start, end, offset);
                 g.moveTo(start.x, start.y);
                 g.lineTo(end.x, end.y);
                 g.stroke();

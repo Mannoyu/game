@@ -1,5 +1,6 @@
 import { Graphics, Label, Node, Sprite, SpriteFrame, UITransform, Vec2 } from 'cc';
 import { TableArt } from './TableArt';
+import type { TableSound } from './TableSound';
 import { goods, skills } from '../../config/Rules';
 import { GameManager, ShopAction } from '../core/GameManager';
 import { color, disc, Hud, label, layer, rect } from './Hud';
@@ -9,11 +10,11 @@ export class Panels {
     private opening?: Generator<void>;
     private panelScale = 1;
     private key = '';
-    private actions: { y: number, h: number, id: number, dress?: boolean, shop?: ShopAction, x?: number, width?: number }[] = [];
+    private actions: { y: number, h: number, id: number, dress?: boolean, sound?: boolean, shop?: ShopAction, x?: number, width?: number }[] = [];
 
     private photo = new SpriteFrame();
 
-    constructor(private hud: Hud, private art: TableArt, private dress: () => void) {}
+    constructor(private hud: Hud, private art: TableArt, private sound: TableSound, private dress: () => void) {}
 
     dispose() { this.photo.destroy(); }
 
@@ -27,8 +28,13 @@ export class Panels {
             const action = this.actions.find(a => Math.abs(a.y - p.y) < a.h / 2 &&
                 Math.abs((a.x ?? 0) - p.x) < (a.width ?? 520) / 2);
             if (action?.dress) this.dress();
-            else if (action?.shop) game.shop(action.shop, action.id);
-            else if (action) game.action(action.id);
+            else if (action?.sound) this.sound.toggle();
+            else if (action?.shop) {
+                const { skills, coins } = game.battle;
+                const pending = skills.pending;
+                game.shop(action.shop, action.id);
+                if (skills.pending < pending || game.battle.coins < coins) this.sound.upgrade();
+            } else if (action) game.action(action.id);
         }
         return true;
     }
@@ -37,7 +43,8 @@ export class Panels {
         const { phase, battle } = game;
         if (phase === 'play' && !this.panel) return;
         const { choices, levels } = battle.skills;
-        const key = [phase, this.hud.width, this.hud.height, battle.runId, battle.coins, battle.hp, game.wave, game.style.fresh.size, ...choices, ...levels].join('/');
+        const key = [phase, this.hud.width, this.hud.height, battle.runId, battle.coins, battle.hp, game.wave,
+            this.sound.muted, game.style.fresh.size, ...choices, ...levels].join('/');
         if (key === this.key) {
             if (this.opening?.next().done) this.opening = undefined;
             return;
@@ -105,6 +112,10 @@ export class Panels {
             return;
         }
         if (phase === 'pause') {
+            const soundY = top - 120;
+            this.actions.push({ id: 0, sound: true, x: 184, y: soundY, h: 84, width: 148 });
+            rect(g,184,soundY,136,58,14,this.sound.muted ? '#26363a' : '#1c4743');
+            text(this.sound.muted ? '音效  关' : '音效  开',184,soundY,25,this.sound.muted ? '#c1cbca' : '#9bf0d8');
             button(0,top-527,'继续游戏',true);
             button(1,top-631,'重新开始',false);
         } else button(1,top-527,'再来一局',true);

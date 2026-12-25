@@ -76,6 +76,9 @@ export class PhysicsTable {
     readonly geometry: TableGeometry;
     readonly active: Ball[] = [];
     readonly contacts: Contact[] = [];
+    // Keep the strongest onset across all physics substeps of this display frame.
+    ballImpact = 0;
+    railImpact = 0;
     private readonly byNode = new Map<Node, Ball>();
     private readonly triggers = new Map<Collider, Vec3>();
     private readonly surface = new PhysicsMaterial();
@@ -158,10 +161,12 @@ export class PhysicsTable {
         const dz = b.previous.z - a.previous.z;
         const closing = (a.incoming.x - b.incoming.x) * dx + (a.incoming.z - b.incoming.z) * dz;
         const speed = closing / Math.max(0.001, Math.hypot(dx, dz));
+        this.ballImpact = Math.max(this.ballImpact, speed);
         this.contacts.push({ a, b, speed });
     }
 
     advance(dt: number, before: () => void, after: () => boolean) {
+        this.ballImpact = this.railImpact = 0;
         this.accumulator += Math.min(0.1, dt);
         while (this.accumulator + 1e-9 >= STEP) {
             this.accumulator -= STEP;
@@ -205,7 +210,7 @@ export class PhysicsTable {
     private roll(ball: Ball) {
         const dx = ball.position.x - ball.previous.x;
         const dz = ball.position.z - ball.previous.z;
-        const travel = Math.hypot(dx, dz);
+        const travel = Math.sqrt(dx * dx + dz * dz);
         if (travel < .000001) return;
         this.axis.set(dz / travel, 0, -dx / travel);
         const radius = ball.node.scale.x * .5;
@@ -217,12 +222,13 @@ export class PhysicsTable {
     // Bullet's speculative contacts can change the angle depending on the substep phase.
     // Correct isolated flat-face hits only. Keep the solver for jaws and clusters.
     private reflect(ball: Ball, node: Node) {
-        if (this.contacts.some(c => c.b && (c.a === ball || c.b === ball))) return;
         const rail = this.geometry.rails.find(r => r.node === node);
         if (!rail) return;
         const { normal, start, end } = rail;
         const incoming = Vec3.dot(ball.incoming, normal);
         if (incoming >= 0) return;
+        this.railImpact = Math.max(this.railImpact, -incoming);
+        if (this.contacts.some(c => c.b && (c.a === ball || c.b === ball))) return;
         const p = Vec3.scaleAndAdd(new Vec3(), ball.previous, ball.incoming, STEP);
         const along = normal.x ? p.z : p.x;
         if (along < (normal.x ? start.z : start.x) || along > (normal.x ? end.z : end.x)) return;

@@ -13,6 +13,9 @@ CCEffect %{
         frameTint: { value: [.588, .29, .137, 0] }
         trimTint: { value: [.89, .634, .321, 0] }
         tint: { value: [1, 1, 1, 0] }
+        cueLight: { value: [0, 0, 0, 0] }
+        impactLight: { value: [0, 0, 0, 0] }
+        shaftShadow: { value: [0, 0, 0, 0] }
 }%
 
 CCProgram club-vs %{
@@ -27,8 +30,10 @@ CCProgram club-vs %{
     #if USE_INSTANCING
       in vec4 a_neighbour;
       in vec4 a_reflection;
+      in vec4 a_pigment;
       out vec4 neighbour;
-      out vec3 reflectionColor;
+      out vec4 reflectionColor;
+      out vec4 pigment;
     #endif
   #elif CUE_SURFACE
     out vec2 cueUV;
@@ -49,7 +54,8 @@ CCProgram club-vs %{
       localNormal = a_normal;
       #if USE_INSTANCING
         neighbour = a_neighbour;
-        reflectionColor = a_reflection.rgb;
+        reflectionColor = a_reflection;
+        pigment = a_pigment;
       #endif
     #elif CUE_SURFACE
       cueUV = a_texCoord;
@@ -72,7 +78,8 @@ CCProgram club-fs %{
     in vec3 localNormal;
     #if USE_INSTANCING
       in vec4 neighbour;
-      in vec3 reflectionColor;
+      in vec4 reflectionColor;
+      in vec4 pigment;
     #endif
   #elif CUE_SURFACE
     in vec2 cueUV;
@@ -91,6 +98,9 @@ CCProgram club-fs %{
     vec4 clothTint;
     vec4 frameTint;
     vec4 trimTint;
+    vec4 cueLight;
+    vec4 impactLight;
+    vec4 shaftShadow;
   };
 
   vec2 roomUV(vec3 ray) {
@@ -110,13 +120,60 @@ CCProgram club-fs %{
     return texture(studioMap, roomUV(ray)).rgb;
   }
 
+  // The shade is centred three ball diameters left of the centre line.
+  const vec3 lampCentre = vec3(-3., 14., -2.);
+
+  vec3 tableLight(vec2 p) {
+    vec2 offset = (p - lampCentre.xz) * vec2(.096, .064);
+    float pool = exp(-dot(offset, offset));
+    return vec3(.478,.563,.634) + vec3(.633,.491,.388) * pool;
+  }
+
+  // Reflect a finite diffuser, so the highlight foreshortens and changes size
+  // as a ball rolls under the lamp. The room texture carries only indirect light.
+  float lampRadius(vec3 ray) {
+    vec3 delta = lampCentre - worldPos;
+    vec2 hit = ray.xz * (delta.y / max(.075, ray.y)) - delta.xz;
+    vec2 uv = abs(vec2(dot(hit, vec2(.874,-.486)), dot(hit, vec2(.486,.874)))) / vec2(5.72, 2.39);
+    vec2 square = uv * uv;
+    return sqrt(sqrt(dot(square, square)));
+  }
+
+  float lampReflection(vec3 ray, float softness) {
+    float edge = lampRadius(ray);
+    float core = 1. - smoothstep(1. - softness, 1. + softness, edge);
+    float halo = 1. / (1. + 2.6 * edge * edge);
+    return (.87 * core + .13 * halo * halo) * smoothstep(.07, .26, ray.y);
+  }
+
   #if BALL_SURFACE
+    // Finite side lights aimed at the foot of the table. Project the reflection
+    // onto each rectangle so that both its size and angle respond to the shot.
+    float sidePanel(vec3 ray, vec3 centre, vec2 extent) {
+      vec3 axis = normalize(centre - vec3(3.56, -.18, 10.2));
+      vec3 across = normalize(cross(vec3(0., 1., 0.), axis));
+      vec3 up = cross(axis, across);
+      vec3 offset = centre - worldPos;
+      float depth = dot(axis, ray);
+      vec3 hit = ray * (dot(offset, axis) / max(.05, depth)) - offset;
+      vec2 uv = abs(vec2(dot(hit, across), dot(hit, up))) / extent;
+      float edge = max(uv.x, uv.y);
+      float panel = 1. - smoothstep(.75, 1.21, edge);
+      float haze = 1. - smoothstep(.32, 1.77, edge);
+      return (.83 * panel + .17 * haze) * smoothstep(.05, .24, depth);
+    }
+
     vec3 lacquer(vec3 n, vec3 ray, float rim) {
       vec3 local = normalize(localNormal);
-      vec3 enamel = tint.rgb;
+      #if USE_INSTANCING
+        vec4 paint = pigment;
+      #else
+        vec4 paint = tint;
+      #endif
+      vec3 enamel = paint.rgb;
       float inkMask = 0.;
       float finishId = clothTint.w;
-      if (tint.w < .5) {
+      if (paint.w < .5) {
         // Six registration spots rotate with the shell, beneath the reflected lights.
         vec3 axis = abs(local);
         float spot = smoothstep(.991, .996, max(axis.x, max(axis.y, axis.z)));
@@ -127,47 +184,60 @@ CCProgram club-fs %{
           float stripe = smoothstep(.58, .613, abs(local.z));
           enamel = mix(enamel, vec3(.985,.933,.822), stripe);
         }
-        vec2 cell = vec2(mod(tint.w, 3.), floor(tint.w / 3.));
+        float number = floor(paint.w + .5);
+        vec2 cell = vec2(mod(number, 3.), floor(number / 3.));
         vec2 stamp = vec2(local.x * sign(local.y), local.z);
         float radius = length(stamp);
         float ink = texture(surfaceMap, (cell + .5 + clamp(stamp, -.54, .54) * .87) / 3.).r;
         float badge = 1. - smoothstep(.477, .507, radius);
         float border = 1. - smoothstep(.5, .528, radius);
-        enamel *= 1. - .21 * border;
         if (finishId > 2.5) enamel = mix(enamel, vec3(.96,.72,.34), border);
-        vec3 ivory = mix(vec3(.04,.035,.038), vec3(.995,.954,.872), ink);
+        vec3 ivory = mix(vec3(.106,.094,.084), vec3(.966,.924,.846), ink);
         enamel = mix(enamel, ivory, badge);
         inkMask = badge * (1. - ink);
       }
       // Pigmented resin. Bounce from the bed tints the shadow gradually, even
       // when the ball moves from the middle of the table towards a cushion.
-      vec3 light = normalize(vec3(-6., 14., -4.) - worldPos);
-      vec3 fill = normalize(vec3(6., 10., 3.) - worldPos);
-      float key = smoothstep(-.61, .98, dot(n, light));
-      float soft = smoothstep(-.78, 1., dot(n, fill));
-      float sky = smoothstep(-.85, .87, n.y);
-      vec3 diffuse = mix(vec3(.081,.074,.064), vec3(.24,.226,.222), sky);
-      diffuse += key * vec3(.515,.474,.416) + soft * vec3(.161,.188,.232);
-      float contact = smoothstep(-1., -.12, n.y);
-      float bounce = (1. - smoothstep(-.86, .21, n.y)) * contact;
-      vec3 bed = mix(vec3(.4), clothTint.rgb, .71);
-      // Light scatters back out of the pale resin around the number inlays.
+      vec3 light = normalize(lampCentre - worldPos);
+      vec3 fill = normalize(vec3(16., 7., 6.) - worldPos);
+      float nl = dot(n, light);
+      // Smooth wrapped irradiance through the pigmented phenolic resin.
+      float key = (nl + sqrt(nl * nl + .158)) * .48;
+      float soft = smoothstep(-.53, 1., dot(n, fill));
+      float sky = n.y * .5 + .5;
+      float contact = smoothstep(-.82, -.168, n.y);
+      float returnLight = (1. - sky) * contact;
+      vec3 bed = clothTint.rgb * clothTint.rgb;
       float pale = min(enamel.r, min(enamel.g, enamel.b));
-      diffuse += (.104 + .14 * pale) * bed * bounce;
-      diffuse += (vec3(.176,.153,.118) * pale + .021) * (1. - sky);
-      // Warm spill from the left wall, below the two overhead lamps.
-      float side = max(0., dot(n, vec3(-.73,.22,.647)));
-      diffuse += vec3(.25,.193,.123) * side * side;
-      vec3 lit = enamel * enamel * diffuse;
-      lit *= .12 + .88 * contact;
-
-      // Only the overhead softboxes resolve sharply in the polished shell.
-      // Lower reflections merge into a broad, weak return from the felt.
-      float upper = smoothstep(.09, .42, ray.y);
-      float mainLamp = smoothstep(.67, .98, dot(ray, light));
+      float dome = smoothstep(-.57, 1., n.y);
+      vec3 diffuse = vec3(.128,.104,.079) + vec3(.289,.269,.244) * dome;
+      diffuse += vec3(.475,.462,.445) * key * tableLight(worldPos.xz);
+      diffuse += vec3(.071,.099,.128) * soft;
+      diffuse += returnLight * (bed * .109 + vec3(.166,.126,.118) * pale);
+      float bounce = max(0., dot(n, normalize(vec3(7.7, 6.4, 17.) - worldPos)));
+      diffuse += vec3(.084,.071,.055) * bounce;
+      float timber = max(0., dot(n, normalize(vec3(-15., 5., 9.) - worldPos)));
+      diffuse += vec3(.138,.087,.044) * timber * timber;
+      vec3 lit = enamel * enamel * diffuse * (.055 + .945 * contact);
+      float upper = smoothstep(-.37, .34, ray.y);
       vec3 room = studio(ray);
-      vec3 specular = room * room * upper * (.225 + .29 * mainLamp);
-      specular += bed * bed * (.012 * contact * (1. - upper));
+      // Use the first rail hit to occlude the distant room. The green reflected
+      // under the ball comes from a finite bed, fading into the contact patch.
+      vec2 gap = vec2(6.,12.) - sign(ray.xz) * worldPos.xz;
+      vec2 distanceToRail = gap / max(abs(ray.xz), vec2(.001));
+      float reach = max(0., min(distanceToRail.x, distanceToRail.y));
+      float hit = worldPos.y + ray.y * reach;
+      float spread = .42 + reach * .17;
+      float wall = (1. - smoothstep(-spread, spread, hit)) * (1. - smoothstep(.9, 4., reach));
+      float openRoom = upper * (1. - .66 * wall);
+      // Small wall sconces show through in the strip between the two panels.
+      float horizon = 1. - smoothstep(.17, .46, abs(ray.y));
+      vec3 specular = room * room * openRoom * (.068 + .305 * horizon);
+      specular += vec3(1.23,1.16,1.07) * lampReflection(ray, .434);
+      vec3 windowLight = vec3(.075,.13,.21) * sidePanel(ray, vec3(16., 7., 6.), vec2(4.5,3.5));
+      windowLight += vec3(.274,.156,.083) * sidePanel(ray, vec3(-15., 5., 9.), vec2(5.5,3.));
+      specular += windowLight * (1. - .54 * pale);
+      specular += bed * contact * (.017 * returnLight + .007 * wall);
       #if USE_INSTANCING
         if (neighbour.z > 0.) {
           vec3 offset = vec3(neighbour.x, neighbour.z - .5, neighbour.y) - worldPos;
@@ -177,37 +247,79 @@ CCProgram club-fs %{
           float nearMask = 1. - smoothstep(4., 6.25, d2);
           float occlusion = facing * solidAngle * nearMask;
           lit *= 1. - .63 * occlusion;
-          lit += reflectionColor * reflectionColor * occlusion * .018;
+          lit += reflectionColor.rgb * reflectionColor.rgb * occlusion * .018;
           float along = max(0., dot(offset, ray));
           float miss = (d2 - along * along) / (neighbour.z * neighbour.z);
-          float visible = (1. - smoothstep(.12, 1.62, miss)) * nearMask * facing;
-          vec3 reflected = reflectionColor * reflectionColor * .043;
+          // Shade the reflected sphere using the hit normal. A blurred limb
+          // keeps the neighbouring ball from reading as a flat coloured spot.
+          float depth = sqrt(clamp(1. - miss, 0., 1.));
+          vec3 reflectedNormal = (along * ray - offset) / neighbour.z - ray * depth;
+          float direct = smoothstep(-.42, .96, dot(reflectedNormal, light));
+          float visible = (1. - smoothstep(.18, 1.46, miss)) * nearMask * facing;
+          vec3 reflected = reflectionColor.rgb * reflectionColor.rgb * (.004 + .034 * direct);
+          reflected += bed * .018 * (1. - direct);
           specular = mix(specular, reflected, visible);
         }
       #endif
-      specular *= (1. + 1.12 * rim) * (1. - .84 * inkMask);
-      vec3 edge = mix(bed * bed * .23, vec3(.09,.098,.119), sky);
-      lit = lit * (1. - .48 * rim) + edge * rim * contact;
+      specular *= (1. + 1.57 * rim) * (1. - .14 * inkMask);
+      vec3 edge = mix(bed * .106, vec3(.019,.022,.024), sky);
+      lit = lit * (1. - .66 * rim) + edge * rim * contact;
       if (finishId > 2.5) {
         float film = .5 + .5 * dot(ray, light);
         lit += mix(vec3(.098,.02,.14), vec3(.003,.17,.15), film) * (.16 + .84 * rim);
       }
       #if USE_INSTANCING
-        lit += vec3(.68,.45,.22) * neighbour.w * (.6 + .4 * key);
+        lit += vec3(.65,.364,.112) * neighbour.w * (.29 + .48 * key + .72 * rim);
+        lit += vec3(.96,.371,.048) * reflectionColor.w * (rim + .12 * returnLight);
       #endif
       // Compress the softbox cores gradually, retaining colour in the white resin.
-      vec3 energy = lit + specular;
-      vec3 excess = max(energy - .78, vec3(0.));
-      return sqrt(min(energy, vec3(.78)) + .22 * excess / (excess + .22));
+      // Keep the top of the white ball below the centre of the reflected
+      // softbox, including overhead tracking angles in the brighter light pool.
+      lit *= vec3(1.,1.01,1.072) - .225 * pale * sky;
+      float foot = (1. - contact) * (1. - sky);
+      vec3 energy = max(vec3(0.), lit + specular - .0054) + bed * (.012 * foot);
+      vec3 excess = max(energy - .64, vec3(0.));
+      return sqrt(min(energy, vec3(.64)) + .36 * excess / (excess + .36));
     }
   #elif CUE_SURFACE
     vec3 maple(vec3 n, vec3 ray, float rim) {
       vec3 base = texture(surfaceMap, cueUV).rgb;
-      float broad = max(dot(n, normalize(vec3(-.48, 1., .34))), 0.);
-      vec3 finish = base * (.36 + .49 * broad + .24 * max(0., n.y));
-      return finish + studio(ray) * vec3(.49,.425,.36) + vec3(.1,.087,.066) * rim;
+      float broad = max(dot(n, normalize(lampCentre - worldPos)), 0.);
+      vec3 finish = base * (.31 + .41 * broad + .21 * max(0., n.y));
+      vec3 coat = studio(ray) * vec3(.385,.337,.284) + vec3(.09,.078,.057) * rim;
+      return finish * tableLight(worldPos.xz) + coat + vec3(.226,.19,.14) * lampReflection(ray, .48);
     }
   #else
+    #if BED_SURFACE
+    vec3 bedLighting(vec2 p, vec3 cloth) {
+      vec2 fromCue = p - cueLight.xy;
+      float radius2 = dot(fromCue, fromCue);
+      if (shaftShadow.w > 0. && dot(fromCue, shaftShadow.xy) > -.5) {
+        // Finite shaft projected from the tip onto the bed. A raised butt
+        // broadens the penumbra and fades it before the edge of the playing area.
+        vec2 slope = (p - lampCentre.xz) / (lampCentre.y + .5);
+        float projected = max(.25, 1. + dot(slope, shaftShadow.xy) * shaftShadow.w);
+        float along = dot(fromCue - .5 * slope, shaftShadow.xy) / projected;
+        float height = .5 + max(0., along) * shaftShadow.w;
+        float across = dot(fromCue - height * slope, vec2(-shaftShadow.y, shaftShadow.x));
+        float blur = .083 + .21 * height;
+        float shadow = exp(-across * across / (blur * blur));
+        shadow *= smoothstep(-blur, blur, along - shaftShadow.z) * (1. - smoothstep(1.1, 5.2, along));
+        cloth *= 1. - .196 * shadow / (.6 + height);
+      }
+      vec3 spill = vec3(0.);
+      if (impactLight.z > .001) {
+        vec2 d = p - impactLight.xy;
+        spill = vec3(1.,.567,.167) * (.37 * impactLight.z * exp(-dot(d, d) * impactLight.w));
+      }
+      if (radius2 < 4.) {
+        spill += vec3(.97,.89,.69) * (.028 * cueLight.w * exp(-radius2 * 2.3));
+        if (cueLight.z > .001) spill += vec3(1.,.567,.167) * (.28 * cueLight.z * exp(-radius2 * 1.45));
+      }
+      return cloth + spill * (.37 + cloth);
+    }
+    #endif
+
     vec3 baize(vec3 n, vec3 eye, float key, float rim) {
       vec2 p = worldPos.xz;
       // A texel spans about 0.4 mm on the bed. Cross the two yarn directions
@@ -216,32 +328,33 @@ CCProgram club-fs %{
       vec2 threads = texture(surfaceMap, weave * .268).gb - .5;
       vec2 crossWeave = texture(surfaceMap, weave.yx * vec2(.151, -.177)).gb - .5;
       float nap = .68 * threads.y + .32 * crossWeave.y;
-      float fibre = 1. + .224 * threads.x + .084 * crossWeave.x + .063 * nap;
-      vec2 pool = vec2(p.x * .092, (sqrt(p.y * p.y + 2.) - 4.5) * .083);
-      float lamp = exp(-dot(pool, pool));
-      vec3 felt = clothTint.rgb * mix(vec3(.425,.461,.478), vec3(.963,.933,.947), lamp);
-      if (surface > .5) {
-        float face = .47 + .24 * max(0., n.y) + .29 * key;
-        float seam = 1. - smoothstep(.002, .021, abs(worldPos.y - .134));
-        return (felt * face * fibre + vec3(.026,.061,.051) * rim) * (1. - .56 * bakedAO - .105 * seam);
-      }
-      vec3 visibility = texture(bedMap, p * vec2(1./12., 1./24.) + .5).rgb;
-      vec3 diffuse = vec3(.379,.344,.301) * visibility.r + vec3(.19,.224,.27) * visibility.g;
-      diffuse += vec3(.431,.432,.429) * visibility.b;
+      float fibre = 1. + .255 * threads.x + .119 * crossWeave.x + .146 * nap;
+      vec3 felt = clothTint.rgb * vec3(.73,.738,.693) + vec3(.084,.021,.027);
+      #if !BED_SURFACE
+        float face = .4 + .344 * max(0., n.y) + .252 * key;
+        float seam = 1. - smoothstep(.002, .017, abs(worldPos.y - .112));
+        float fold = smoothstep(-.37, .158, worldPos.y);
+        return (felt * face * fibre + vec3(.03,.076,.073) * rim) * tableLight(p) *
+               (1. - .6 * bakedAO - .125 * seam) * (.56 + .44 * fold);
+      #else
+      // Static irradiance is baked into the slate in export_table.py.
+      vec3 irradiance = texture(bedMap, p * vec2(1./12., 1./24.) + .5).rgb * 1.5;
       // The pile is brushed down the table. Its sheen opens up at shallow
       // viewing angles and fades when viewed into the nap.
       float grazing = 1. - clamp(eye.y, 0., 1.);
       float sheen = grazing * grazing * (.74 + .31 * eye.z + .32 * nap);
-      vec3 fuzz = mix(clothTint.rgb, vec3(.87,.9,.95), .49) * (.012 + .113 * sheen);
+      vec3 fuzz = mix(clothTint.rgb, vec3(.87,.9,.95), .42) * (.012 + .148 * sheen);
       // Muted linen head string and two embedded spots at the quarter points.
-      float line = (1. - smoothstep(.004, .019, abs(p.y - 6.))) * .155;
+      float line = (1. - smoothstep(.004, .022, abs(p.y - 6.))) * (.046 + .038 * threads.x);
       float mark = length(vec2(p.x, abs(p.y) - 6.));
       float ring = 1. - smoothstep(.083, .102, mark);
       felt = mix(felt, vec3(.73,.732,.619), max(line, ring * .39));
       felt *= 1. - .61 * (1. - smoothstep(.055,.075,mark));
-      return (felt * fibre + fuzz) * (.15 + .85 * diffuse);
+      return bedLighting(p, (felt * fibre + fuzz) * irradiance);
+      #endif
     }
 
+    #if !BED_SURFACE
     // Shadow from the lip and the screw seats, evaluated on the plate rather than
     // interpolated over its long, sparsely triangulated top face.
     float plateContact(vec2 local, bool corner) {
@@ -279,7 +392,7 @@ CCProgram club-fs %{
       vec3 grain = mix(texture(finishMap, sideUV).rgb, texture(finishMap, topUV).rgb, top) - .5;
       float bevel = smoothstep(.08, .39, n.y) * (1. - smoothstep(.78, .99, n.y));
       float satin = plate ? 1. - .75 * bevel : (lip || screw ? .14 : .5);
-      float roughness = .055 + satin * (.22 + .11 * grain.b);
+      float roughness = .055 + satin * (.272 + .111 * grain.b);
       vec3 tangent = normalize(mix(vec3(0., 1., 0.), vec3(orientation.x, 0., orientation.y), top));
       vec3 brush = tangent - n * dot(tangent, n);
       vec3 origin3 = vec3(local.x * orientation.x, worldPos.y, local.y * orientation.y);
@@ -287,6 +400,8 @@ CCProgram club-fs %{
       probe += brush * (grain.r * .097 + grain.g * .095) * satin * mix(.35, 1., top);
       vec3 spread = brush * roughness * .69;
       vec3 light = .46 * alloyLight(probe) + .27 * (alloyLight(probe + spread) + alloyLight(probe - spread));
+      float silk = lampReflection(ray, .31 + .59 * satin);
+      light += vec3(6.1,5.86,5.58) * silk;
       // Use the selected trim as the conductor tint. The silhouette approaches a
       // neutral reflection while the bronze backing remains much darker than the lip.
       vec3 f0 = trimTint.rgb * mix(trimTint.rgb, vec3(1.), .21);
@@ -296,23 +411,37 @@ CCProgram club-fs %{
       float grazing = surface > 6.5 ? .082 : .53;
       vec3 fresnel = mix(f0, vec3(1.), rim * grazing);
       vec3 ceiling = vec3(.52,.51,.49) * max(0., n.y);
-      float specular = surface > 6.5 ? .23 : .87;
-      if (plate) specular = mix(.47, .45, top) + .71 * bevel;
-      vec3 energy = fresnel * (light * specular + ceiling * (.38 + satin * .59) + .039);
+      float specular = surface > 6.5 ? .16 : .96;
+      vec3 energy = fresnel * (light * specular + ceiling * .15 + .009);
+      if (screw) {
+        energy *= mix(vec3(.34,.208,.089), vec3(1.1,.98,.92), top);
+        energy += top * f0 * vec3(2.67,1.78,1.45);
+      }
       float contact = 1. - .8 * bakedAO;
       if (plate) {
         contact = mix(contact, plateContact(local, corner), top);
-        // The underside sees the dark apron. A broad, low kick brightens the shoulder.
+        // The satin top spreads the overhead reflection over the full casting.
+        // A low strip on the long edge leaves a dark return on the short edge.
         float shoulder = smoothstep(-.55, .275, worldPos.y);
-        energy *= mix(.62 + .5 * shoulder, 1., top);
-        // Polishing exposes a brighter fillet between the two brushed faces.
-        float edgeLight = smoothstep(.23, .92, ray.y);
-        energy += bevel * (.126 + 1.32 * edgeLight) * mix(f0, vec3(1.), .37);
+        float strip = smoothstep(-.57, .43, dot(n.xz, vec2(-.8,.6)));
+        float kicker = exp(-38. * (ray.x + .21) * (ray.x + .21));
+        vec3 apron = vec3(.014) + strip * vec3(.719, .368, .115);
+        apron += (light * .061 + kicker * 1.54) * strip * vec3(.81,.518,.57);
+        float bounce = exp(-26. * (ray.x - .56) * (ray.x - .56));
+        apron += vec3(.68,.51,.376) * bounce * smoothstep(.07,.48,strip);
+        apron *= .78 + .35 * shoulder;
+        vec3 bright = vec3(5.13,4.03,5.1) + light * vec3(.543,.28,.329);
+        vec3 casting = mix(apron, bright, top);
+        energy = fresnel * mix(casting, .004 + light * .048, bevel);
         float reveal = 1. - smoothstep(.011, .027, abs(worldPos.y + .572));
-        contact *= 1. - .76 * reveal;
+        float bead = 1. - smoothstep(.004, .017, abs(worldPos.y + .475));
+        contact *= 1. - .76 * reveal - .52 * bead;
       }
-      energy *= 1. + satin * (.31 * grain.r + .75 * grain.g + .17 * grain.b);
-      if (lip) contact *= .14 + .86 * smoothstep(-.42, .24, worldPos.y);
+      energy *= 1. + satin * (.338 * grain.r + .158 * grain.g + .158 * grain.b);
+      if (lip) {
+        contact *= .14 + .86 * smoothstep(-.42, .24, worldPos.y);
+        energy *= .006 + .095 * smoothstep(-.15, .31, ray.y) + 3.12 * smoothstep(.38, .73, ray.y);
+      }
       // The return tube below the leather is shielded from the ceiling lights.
       if (worldPos.y < -.5 && dot(local, local) < .68) contact *= .08;
       energy *= contact * contact * under;
@@ -320,14 +449,22 @@ CCProgram club-fs %{
     }
 
     vec3 tableFinish(vec3 n, vec3 ray, vec3 eye, float rim) {
-      float key = max(dot(n, normalize(vec3(-.5, 1., .3))), 0.);
+      float key = max(dot(n, normalize(lampCentre - worldPos)), 0.);
       if (surface < 1.5) return baize(n, eye, key, rim);
       if (surface > 9.5) {
-        float stitch = .68 + .32 * max(n.y, 0.);
-        return vec3(.63,.417,.23) * stitch * (1. - bakedAO) * smoothstep(-.5, .29, worldPos.y);
+        vec2 delta = abs(worldPos.xz) - vec2(5.93, abs(worldPos.z) > 6. ? 11.93 : 0.);
+        float stitch = fract(atan(delta.y, delta.x) * 12.732395);
+        float knot = smoothstep(.05, .22, stitch) * (1. - smoothstep(.77, .95, stitch));
+        vec3 linen = mix(vec3(.065,.034,.022), vec3(.56,.364,.18), knot);
+        return linen * (.65 + .35 * max(n.y, 0.)) * (1. - bakedAO) * smoothstep(-.5, .29, worldPos.y);
       }
       if (surface > 8.5) return vec3(.009,.008,.012);
       float under = .24 + .76 * smoothstep(-4.7, .15, worldPos.y);
+      if (hardware > .2 && hardware < .3) {
+        float shell = texture(surfaceMap, worldPos.xz * 1.25).b;
+        vec3 pearl = mix(vec3(.86,.72,.55), vec3(.79,.91,.93), shell);
+        return (pearl * (.56 + .4 * key) + studio(ray) * .23) * (1. - .64 * bakedAO);
+      }
       if (surface > 3.5 && surface < 7.5) return metalFinish(n, ray, rim, under);
       float up = max(n.y, 0.);
       vec3 room = studio(ray);
@@ -340,24 +477,35 @@ CCProgram club-fs %{
         grainUV.x += worldPos.y * .94;
         if (worldPos.y < -4.) grainUV = vec2(worldPos.x + worldPos.z, worldPos.y);
         vec3 pores = texture(surfaceMap, grainUV * vec2(.323,.051)).rgb;
-        float grain = pores.r;
-        vec3 walnut = frameTint.rgb * mix(vec3(.27,.21,.17), vec3(1.), grain);
+        float grain = .72 * pores.r + .28 * texture(surfaceMap, grainUV * vec2(.65,.085)).r;
+        vec3 walnut = frameTint.rgb * mix(vec3(.11,.066,.058), vec3(1.12,1.08,.99), grain);
         if (frameTint.w > 2.5) {
           // Two fine brass stringers frame the ebony playing rail.
           float inlay = 1. - smoothstep(.008, .027, abs(abs(edge - 1.02) - .075));
           walnut = mix(walnut, trimTint.rgb, inlay * up);
         }
-        walnut *= (.52 + .36 * up + .23 * key) * (1. - .4 * bakedAO);
-        float varnish = .93 + .13 * pores.b + .047 * (pores.g - .5);
-        vec3 coat = room * (.24 + .38 * rim) + vec3(1.,.879,.73) * (.109 * sky + .105 * rim);
-        return walnut * under + coat * varnish * access;
+        walnut *= (1.21 - .16 * up + .22 * key) * (1. - .4 * bakedAO);
+        float figure = texture(surfaceMap, vec2(grainUV.y, worldPos.y) * .39).b;
+        walnut *= 1. + (figure - .5) * 2.14 * (1. - up);
+        float varnish = .86 + .13 * grain + .12 * pores.b + .046 * (pores.g - .5);
+        vec3 coat = room * (.27 + .45 * rim) + vec3(1.,.879,.73) * (.036 * sky + .083 * rim);
+        // The rough base under the clear coat scatters a wide image of the
+        // overhead silk. Keep its energy separate from the wood pigmentation.
+        float blur = max(0., lampRadius(ray) - 1.16);
+        float lobe = exp(-.689 * blur * blur) * smoothstep(.12, .52, ray.y);
+        vec3 timber = walnut * under * tableLight(worldPos.xz) + coat * access;
+        float edgeLight = exp(-29. * (worldPos.y + .13) * (worldPos.y + .13));
+        timber += vec3(.128,.115,.131) * (1. - up) * edgeLight * access;
+        vec3 lacquer = vec3(.81,.736,.66) * lobe * varnish * access;
+        return sqrt(timber * timber + lacquer);
       }
       vec2 detailUV = vec2(worldPos.x + worldPos.z * .27, worldPos.y + worldPos.z);
-      float pebble = texture(surfaceMap, detailUV * .213).g;
-      vec3 leather = vec3(.085,.062,.049) * (.32 + .53 * up + .38 * key + .25 * pebble);
+      float pebble = texture(surfaceMap, detailUV * .143).g;
+      vec3 leather = vec3(.154,.096,.063) * (.22 + .53 * up + .38 * key + .55 * pebble);
       float depth = .12 + .88 * smoothstep(-.84, .32, worldPos.y);
       return (leather + room * (.085 + .14 * rim)) * access * depth;
     }
+    #endif
   #endif
 
   vec4 frag () {
@@ -370,6 +518,8 @@ CCProgram club-fs %{
       return vec4(lacquer(n, ray, rim), 1.);
     #elif CUE_SURFACE
       return vec4(maple(n, ray, rim), 1.);
+    #elif BED_SURFACE
+      return vec4(baize(n, eye, 0., rim), 1.);
     #else
       return vec4(tableFinish(n, ray, eye, rim), 1.);
     #endif
