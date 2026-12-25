@@ -1,7 +1,7 @@
 import { Camera, Graphics, Label, Node, Quat, Vec2, Vec3 } from 'cc';
 import { categories, Finish, finishes } from '../core/ClubStyle';
 import { GameManager } from '../core/GameManager';
-import { color, disc, Hud, label, layer, rect } from './Hud';
+import { arcade, color, disc, Hud, label, layer, rect, slant } from './Hud';
 import { TableArt } from './TableArt';
 
 const names = { cloth: '台呢', frame: '桌框', balls: '球组' };
@@ -125,8 +125,8 @@ export class DressingRoom {
         const skin = finishes[this.group][this.selected];
         const available = style.unlocked(skin);
         const current = equipped === this.selected;
-        rect(g,0,height/2,Math.max(this.hud.width, 720),height,0,'#091b20');
-        rect(g,0,height-2,this.hud.width,4,0,'#b78b4d');
+        rect(g,0,height/2,Math.max(this.hud.width, 720),height,0,arcade.base);
+        rect(g,0,height-3,this.hud.width,6,0,arcade.accent);
         const back = menu ? '主菜单' : phase === 'shop' ? '商店' : phase === 'pause' ? '暂停' : '结算';
         text('‹  ' + back,-250,481,27,'#e6c790');
         this.buttons.push({ x:-250, y:481, w:164, h:86, press: () => this.close(false) });
@@ -135,16 +135,16 @@ export class DressingRoom {
         for (const [i, group] of categories.entries()) {
             const x = (i - 1) * 216;
             const active = group === this.group;
-            text(names[group],x,397,28, active ? '#ffda91' : '#a0b8b8');
-            rect(g,x,358,216,active ? 4 : 2,0,active ? '#ffd083' : '#294146');
+            text(names[group],x,397,28, active ? arcade.accent : arcade.muted);
+            rect(g,x,358,216,active ? 5 : 2,0,active ? arcade.accent : arcade.edge);
             if (finishes[group].some(item => style.fresh.has(item))) disc(g,x+48,407,6,'#ffac59');
             this.buttons.push({ x, y:397, w:212, h:74, press: () => this.choose(group) });
         }
         for (const [id, item] of finishes[this.group].entries()) {
             const x = (id - 1.5) * 164;
             const selected = this.selected === id;
-            rect(g,x,267,151,139,15,selected ? '#ffd384' : '#385057');
-            rect(g,x,267,146,134,13,selected ? '#243e3e' : '#102a30');
+            rect(g,x,267,151,139,3,selected ? arcade.accent : arcade.edge);
+            rect(g,x,267,145,133,2,selected ? arcade.surface : arcade.base);
             if (this.group === 'balls') {
                 disc(g,x,289,31,'#efe5ce');
                 disc(g,x,291,28,id === 1 ? '#fff6e4' : item.color);
@@ -168,14 +168,14 @@ export class DressingRoom {
         const hint = style.persistent || !available ? style.requirement(skin) : '存储不可用，装扮仅本次有效';
         text(hint,0,158,24, available ? '#b4cfca' : '#f2cb8b');
         if (menu) {
-            rect(g,-182,79,280,84,14,'#244447');
+            slant(g,-182,79,280,84,arcade.surface);
             text('开始游戏',-182,79,28);
             this.buttons.push({ x:-182, y:79, w:280, h:84, press: () => this.close(true) });
         }
         const x = menu ? 151 : 0;
         const w = menu ? 342 : 480;
         const canEquip = available && !current;
-        rect(g,x,79,w,84,14,canEquip ? '#ffd184' : '#213a40');
+        slant(g,x,79,w,84,canEquip ? arcade.accent : arcade.surface);
         text(current ? '已装备' : available ? '装备' : '仅预览',x,79,29,canEquip ? '#281905' : '#b0c6c3');
         if (canEquip) this.buttons.push({ x, y:79, w, h:84, press: () => {
             style.equip(this.group, this.selected);

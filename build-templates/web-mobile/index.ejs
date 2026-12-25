@@ -3,81 +3,93 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-  <meta name="theme-color" content="#061916">
+  <meta name="theme-color" content="#111512">
   <title>狂暴清台 · RageBreak</title>
   <link rel="icon" href="crest.webp">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; overflow: hidden; background: #031111; color: #fdf3d9;
+    :root { --base: #111512; --gold: #ffbf37; --text: #fff6df; }
+    body { margin: 0; overflow: hidden; background: var(--base); color: var(--text);
       font: 500 16px 'Microsoft YaHei','PingFang SC',sans-serif; }
     main, iframe { position: fixed; inset: 0; height: 100%; width: 100%; border: 0; }
-    main { display: flex; padding-left: max(env(safe-area-inset-left),7vw); align-items: center;
-      isolation: isolate; background: radial-gradient(ellipse at 50% 35%,#173730,#061917 58%,#030e0e); }
-    main::before, main::after { position: absolute; inset: 0; content: ''; z-index: -1; }
-    main::before { left: 24%; background: url(break.webp) 50% 50% / cover no-repeat;
-      mask-image: linear-gradient(90deg,transparent,#000 32%);
-      -webkit-mask-image: linear-gradient(90deg,transparent,#000 32%); }
-    main::after { background: linear-gradient(90deg,#020d0fe8,#031517cd 28%,#03141111 56%,transparent 77%),
-      linear-gradient(0deg,#010a0deb,transparent 34%,transparent 64%,#041414d9); }
-    section { width: min(39vw,78vh); display: flex; flex-direction: column; align-items: flex-start; }
-    header { display: flex; align-items: center; gap: .8em; color: #f3cf91;
-      font: bold clamp(12px,1.1vw,22px) Georgia,serif; letter-spacing: .32em; }
-    header img { width: 3em; }
-    header::after { content: ''; height: 1px; width: 5em; background: linear-gradient(90deg,#d0a768,transparent); }
-    h1 { margin: 5% 0; transform: rotate(-4deg); width: 100%; }
-    h1 img { width: 100%; display: block; filter: drop-shadow(0 12px 14px #020a0b99); }
-    p { font-size: clamp(13px,1.15vw,20px); letter-spacing: .12em; margin: .9em 0 0 .25em; color: #e1e5ce; }
-    nav { margin-top: 9%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-      width: min(100%, 23em); gap: 12px; }
-    button { border-radius: 10px; border: 1px solid #e3d1a455; padding: .95em 1.35em; color: #fff2da;
-      font: inherit; font-weight: bold; background: #102826e8; cursor: pointer;
-      letter-spacing: .1em; font-size: clamp(14px,1.2vw,23px); white-space: nowrap;
-      touch-action: manipulation; transition: transform .16s, filter .16s; }
-    nav button { padding-inline: .5em; }
-    #play { grid-column: 1 / -1; color: #2a190a; border-color: #ffe3a4; padding: .8em 1.8em;
-      font-size: clamp(17px,1.48vw,28px); background: linear-gradient(155deg,#ffe5a9,#f7ba5d);
-      box-shadow: inset 0 1px 0 #fff8ce,0 3px 0 #865120,0 9px 28px #0915149c; }
-    #play::after { content: ''; display: inline-block; width: .39em; height: .39em;
-      border-top: .12em solid; border-right: .12em solid; transform: rotate(45deg); margin: 0 0 .08em .83em; }
-    button:hover { filter: brightness(1.1); transform: translateY(-2px); }
-    button:active { transform: translateY(1px); }
-    button:focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
-    dialog { width: min(91vw,450px); color: #ffedc5; border: 1px solid #9e8057; background: #0c2423;
-      padding: clamp(20px,4vw,34px); border-radius: 18px; max-height: 90vh; }
-    dialog::backdrop { background: #031011dc; }
+    main { display: flex; align-items: center; isolation: isolate; padding-left: max(7vw,env(safe-area-inset-left)); }
+    main::before, main::after { position: absolute; content: ''; inset: 0 0 0 45%;
+      clip-path: polygon(23% 0,100% 0,100% 100%,0 100%); }
+    main::before { z-index: -2; background: var(--gold); transform: translateX(-.65vw); }
+    main::after { z-index: -1; background: url(break.webp) 52% center / cover no-repeat;
+      filter: contrast(1.15) saturate(.85); }
+    section { width: min(37vw,72vh); display: flex; flex-direction: column; align-items: flex-start; }
+    header, button { display: flex; align-items: center; justify-content: center; gap: 9px; }
+    header { font: italic 1000 clamp(16px,1.5vw,26px) Arial,sans-serif; }
+    header img { width: 1.9em; }
+    h1 { width: 106%; margin: 6% 0 7% -3%; transform: rotate(-7deg); filter: drop-shadow(0 6px #101511); }
+    h1 img { display: block; width: 100%; }
+    p { margin: 0; font-weight: bold; color: var(--gold); letter-spacing: 1.5px; }
+    nav { display: grid; width: min(100%,460px); grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 9%; }
+    button { border: 0; padding: 0 6px; font: inherit; font-weight: bold; color: inherit; background: #272d29;
+      letter-spacing: 1px; cursor: pointer; white-space: nowrap; touch-action: manipulation;
+      height: clamp(48px,6vh,64px); transform: skew(-9deg); transition: transform .16s, filter .16s; }
+    svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round; }
+    #play, dialog button { color: #181711; background: var(--gold); }
+    #play { grid-column: 1 / -1; justify-content: space-between; padding: 0 24px; font-size: clamp(21px,2vw,30px);
+      letter-spacing: 3px; height: clamp(58px,7.6vh,84px); }
+    #play svg { width: 33px; height: 33px; stroke-width: 2.3; }
+    button:hover { filter: brightness(1.12); transform: skew(-9deg) translateY(-2px); }
+    button:active { transform: skew(-9deg) scale(.98); }
+    button:focus-visible { outline: 3px solid var(--text); outline-offset: 4px; }
+    dialog { width: min(91vw,450px); color: var(--text); border: none; border-top: 5px solid var(--gold);
+      background: var(--base); padding: clamp(20px,4vw,34px); max-height: 90vh; }
+    dialog::backdrop { background: #050906dc; }
     h2 { margin: 0; font-size: 24px; }
     dl { margin: 22px 0; }
-    dt { color: #86dfc7; font-weight: 700; }
+    dt { color: var(--gold); font-weight: 700; }
     dd { color: #e4ece6; margin: .35em 0 1.3em; line-height: 1.65; font-size: 15px; }
-    dialog button { width: 100%; background: #f5c576; color: #231d11; font-size: 16px; }
-    iframe { transform-origin: top left; background: #05090a; }
-    #loading { position: fixed; z-index: 1; bottom: 11%; width: 100%; text-align: center;
-      color: #ead8b8; letter-spacing: .12em; pointer-events: none; }
-    #loading::before { content: ''; display: block; width: 11rem; height: 3px; margin: 0 auto 1em;
-      background: linear-gradient(90deg,#40392c,#efc168,#40392c) 0 / 200% 100%; animation: flow 1.6s linear infinite; }
+    dialog button { width: 100%; }
+    iframe { transform-origin: top left; background: var(--base); }
+    #loading { position: fixed; z-index: 1; inset: 0; display: grid; place-content: center;
+      background: #111512e8; color: var(--text); text-align: center; letter-spacing: .12em; }
+    #loading[hidden] { display: none; }
+    #loading::before { content: ''; width: 11rem; height: 4px; margin-bottom: 1em;
+      background: linear-gradient(90deg,#514324,var(--gold),#514324) 0 / 200% 100%; animation: flow 1.6s linear infinite; }
     @keyframes flow { to { background-position: 200%; } }
     @media (max-aspect-ratio: 11/10) {
-      main { justify-content: center; padding: 0; }
-      main::before { inset: 14% 0 10%; background-size: max(100%,86vh) auto; background-position: 54% center;
-        mask-image: linear-gradient(transparent,#000 28%,#000 75%,transparent);
-        -webkit-mask-image: linear-gradient(transparent,#000 28%,#000 75%,transparent); }
-      main::after { background: linear-gradient(#03100f,#07221c80 26%,transparent 44%,transparent 61%,#041310ef 82%,#020c0e); }
-      section { height: 100%; width: min(85vw,52vh); align-items: center;
-        padding-top: max(7vh,env(safe-area-inset-top)); padding-bottom: max(8vh,env(safe-area-inset-bottom)); }
-      header { font-size: clamp(11px,1.65vh,18px); }
-      header::after { display: none; }
-      h1 { margin: 5% 0 auto; }
-      nav { margin-top: 3vh; width: 100%; gap: 10px; }
-      #play { padding: .9em 1.2em; }
-      button { padding: .86em .65em; }
-      p { font-size: clamp(12px,3.25vw,17px); }
+      main { padding: 0; justify-content: center; }
+      main::before, main::after { inset: 19% 0 24%; clip-path: polygon(0 13%,100% 0,100% 86%,0 100%); }
+      main::before { transform: scaleY(1.026); }
+      main::after { background-position: 59% 52%; background-size: max(100vw,80.3vh) auto; }
+      section { width: min(86vw,56vh); height: 100%; padding-top: max(6vh,env(safe-area-inset-top));
+        padding-bottom: max(6vh,env(safe-area-inset-bottom)); }
+      header { font-size: 19px; }
+      h1 { margin-top: 3vh; }
+      p { position: absolute; bottom: 30%; left: 0; padding: 10px 22px; background: var(--base);
+        font-size: 14px; transform: skewY(-8deg); }
+      nav { margin-top: auto; font-size: clamp(13px,3.85vw,17px); }
+      #play { font-size: 24px; }
     }
-    @media (min-aspect-ratio: 11/10) and (max-height: 440px) {
-      header { font-size: 10px; }
-      h1 { margin: 3% 0; }
-      nav { margin-top: 4%; gap: 7px; }
-      #play,button { font-size: 14px; padding: .8em 1.1em; }
-      p { font-size: 12px; }
+    @media (max-aspect-ratio: 11/10) and (max-height: 720px) {
+      p { bottom: 33%; }
+    }
+    @media (max-aspect-ratio: 11/10) and (max-height: 650px) {
+      main::before, main::after { bottom: 28%; }
+      main::after { background-size: max(100vw,74.7vh) auto; }
+      p { bottom: 36%; }
+    }
+    @media (min-aspect-ratio: 11/10) and (max-width: 800px) {
+      section { width: 39vw; }
+      nav, button { gap: 6px; }
+      button { font-size: 13px; }
+      p { font-size: 13px; }
+    }
+    @media (max-height: 560px) {
+      header { font-size: 13px; }
+      h1 { margin-block: 3%; width: min(100%,65vh); }
+      nav { gap: 8px; }
+      button, #play { font-size: 13px; height: 38px; }
+      button svg { width: 16px; }
+    }
+    @media (min-aspect-ratio: 11/10) and (max-height: 560px) {
+      nav { margin-top: 4%; }
     }
     @media (prefers-reduced-motion: reduce) {
       button { transition: none; }
@@ -90,11 +102,30 @@
     <section>
       <header><img src="crest.webp" alt="">RAGEBREAK</header>
       <h1><img src="title.webp" alt="狂暴清台"></h1>
-      <p>十波挑战 · 击杀蓄能 · 狂暴连射</p>
+      <p>击杀蓄能，狂暴连射</p>
+      <!-- Tabler Icons (MIT), Copyright (c) 2020-2024 Paweł Kuna, https://tabler.io/icons -->
       <nav aria-label="主菜单">
-        <button id="play" type="button">开始游戏</button>
-        <button id="style" type="button">球房装扮</button>
-        <button id="help" type="button">玩法说明</button>
+        <button id="play" type="button"><span>开始游戏</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M7 7l5 5l-5 5" />
+              <path d="M13 7l5 5l-5 5" />
+          </svg>
+        </button>
+        <button id="style" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25" />
+              <path d="M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+              <path d="M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+              <path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+          </svg>球房装扮
+        </button>
+        <button id="help" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M19 4v16h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12z" />
+              <path d="M19 16h-12a2 2 0 0 0 -2 2" />
+              <path d="M9 8h6" />
+          </svg>玩法说明
+        </button>
       </nav>
     </section>
     <dialog aria-labelledby="rules">
@@ -188,7 +219,7 @@
         frame.remove();
         loading.hidden = true;
         button.disabled = styleButton.disabled = false;
-        button.textContent = failed ? '重新加载' : '开始游戏';
+        button.querySelector('span').textContent = failed ? '重新加载' : '开始游戏';
         tagline.textContent = failed ? '加载中断，请检查网络后重试' : originalTagline;
         cover.style.display = '';
         (dressing ? styleButton : button).focus({ preventScroll: true });

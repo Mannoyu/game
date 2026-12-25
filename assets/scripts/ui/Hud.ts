@@ -46,6 +46,24 @@ export function rect(g: Graphics, x: number, y: number, w: number, h: number, r:
     g.fill();
 }
 
+export const arcade = {
+    base: '#111512', surface: '#272d29', edge: '#424a44', accent: '#ffbf37',
+    ink: '#181711', text: '#fff6df', muted: '#bdc7bf',
+};
+
+// Keep the slant inside the control's existing touch bounds.
+export function slant(g: Graphics, x: number, y: number, w: number, h: number, hex: string) {
+    const left = x - w / 2, right = x + w / 2;
+    const skew = Math.min(h * .16, w / 3);
+    g.fillColor = color(hex);
+    g.moveTo(left, y - h / 2);
+    g.lineTo(right - skew, y - h / 2);
+    g.lineTo(right, y + h / 2);
+    g.lineTo(left + skew, y + h / 2);
+    g.close();
+    g.fill();
+}
+
 export function disc(g: Graphics, x: number, y: number, r: number, hex: string, width = 0) {
     g.circle(x, y, r);
     if (width) {
@@ -114,9 +132,9 @@ export class Hud {
         this.hint.outlineWidth = 2;
         warmGlyphs(this.hint, '#ffe4ac', '后拉蓄力松手击球出杆0123456789%');
         warmGlyphs(this.hint, '#ffdba3', '滚动中·停球后出杆');
-        warmGlyphs(this.focus, '#82e6ce', '狂暴0123456789%');
+        warmGlyphs(this.focus, arcade.accent, '狂暴0123456789%');
         this.combo.fontSize = 34;
-        warmGlyphs(this.combo, '#ffd17b', '234连击');
+        warmGlyphs(this.combo, arcade.accent, '234连击');
         this.resize();
     }
 
@@ -266,22 +284,22 @@ export class Hud {
             for (let j = -1; j <= 1; j++) disc(g,x + j * 13,bottom - 37,3.5,j + 1 < levels[i] ? '#ffda77' : '#49605e');
         });
         const y = bottom + 100;
-        const accent = battle.raging ? '#ffba5b' : '#82e6ce';
-        rect(g,controlX,y,570,54,14,'#061b20ed');
+        const accent = battle.raging ? arcade.ink : arcade.accent;
+        slant(g,controlX,y,570,54,battle.raging ? arcade.accent : '#111512ed');
         this.focus.node.setPosition(controlX-181,y);
         this.focus.color = color(accent);
         this.focus.string = battle.raging ? '狂暴  ' + (seconds / 10).toFixed(1) + ' 秒' : '狂暴  ' + battle.charge + '%';
-        rect(g,controlX+83,y,360,15,7,'#35505a');
-        if (meter > 0) rect(g,controlX-97 + 180 * meter,y,360 * meter,15,7,accent);
-        for (let i = 1; i < 4; i++) rect(g,controlX-97 + 90 * i,y,3,16,0,'#122b2f');
+        slant(g,controlX+83,y,360,16,battle.raging ? '#dda027' : arcade.edge);
+        if (meter > 0) slant(g,controlX-97 + 180 * meter,y,360 * meter,16,accent);
+        for (let i = 1; i < 4; i++) slant(g,controlX-97 + 90 * i,y,5,16,battle.raging ? arcade.accent : arcade.base);
         if (aiming) {
-            rect(g,controlX,bottom + 3,570,106,16,'#071a20ee');
+            slant(g,controlX,bottom + 3,570,106,'#111512ed');
             this.hint.node.setPosition(controlX,bottom + 24);
             this.hint.color = color('#ffe4ac');
             const mode = battle.raging ? '子弹时间  ·  ' : '';
             this.hint.string = shot.striking ? '出杆' : mode + (power ? '松手击球  ' + power + '%' : '后拉蓄力');
-            rect(g,controlX,bottom - 15,508,14,7,'#284448');
-            if (power) rect(g,controlX + 254 * (power / 100 - 1),bottom - 15,508 * power / 100,14,7,power > 88 ? '#ffc75b' : '#6dfac2');
+            slant(g,controlX,bottom - 15,508,14,arcade.edge);
+            if (power) slant(g,controlX + 254 * (power / 100 - 1),bottom - 15,508 * power / 100,14,power > 88 ? '#ff7950' : arcade.accent);
             return;
         }
         this.hint.node.setPosition(controlX,bottom + 161);
