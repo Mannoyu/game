@@ -198,8 +198,7 @@ export class TableGame extends Component {
         session.update(dt, this.shot.finger !== null);
         const battle = session.battle;
         if (this.interacted && previousPhase === 'play') {
-            const rolling = session.phase === 'play' && battle.moving;
-            this.sound.update(this.table, battle, rolling ? this.cue.velocity.length() : 0);
+            this.sound.update(this.table, battle);
             if (battle.level > level) this.sound.upgrade();
             if (!raging && battle.raging) this.sound.rage();
         }

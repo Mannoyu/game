@@ -2,7 +2,7 @@ import { AudioClip, AudioSource, game, isValid, Node, resources, sys } from 'cc'
 import type { Battle } from '../combat/Battle';
 import type { PhysicsTable } from '../gameplay/PhysicsTable';
 
-const clips = ['draw', 'strike', 'click', 'clack', 'rail', 'roll', 'pocket', 'blast', 'hurt', 'upgrade', 'rage'] as const;
+const clips = ['draw', 'strike', 'click', 'clack', 'rail', 'pocket', 'blast', 'hurt', 'upgrade', 'rage'] as const;
 type Sound = typeof clips[number];
 const muteKey = 'ragebreak.muted';
 
@@ -10,7 +10,6 @@ export class TableSound {
     private readonly sources = new Map<Sound, AudioSource>();
     private readonly group = new Node('Table sounds');
     private lastCollision = -Infinity;
-    private rollLevel = 0;
     private silent = false;
 
     constructor(root: Node) {
@@ -30,7 +29,6 @@ export class TableSound {
                 const node = new Node(name);
                 const source = node.addComponent(AudioSource);
                 source.playOnAwake = false;
-                source.loop = name === 'roll';
                 source.clip = clip.addRef();
                 node.once(Node.EventType.NODE_DESTROYED, () => clip.decRef());
                 node.parent = this.group;
@@ -63,20 +61,6 @@ export class TableSound {
     upgrade() { this.play('upgrade', .48); }
     rage() { this.play('rage', .48); }
 
-    private roll(speed: number) {
-        // Quantise volume changes to limit calls across the mini-game audio bridge.
-        const level = Math.min(20, Math.floor(speed));
-        if (level === this.rollLevel) return;
-        const source = this.sources.get('roll');
-        if (!source) return;
-        if (level === 0) source.stop();
-        else {
-            source.volume = level * .006;
-            if (!this.rollLevel) source.play();
-        }
-        this.rollLevel = level;
-    }
-
     // Ignore slow enemy movement and let short clusters ring out between contacts.
     private impact(ball: number, rail: number) {
         if (Math.max(ball, rail) <= 1.2) return;
@@ -91,9 +75,8 @@ export class TableSound {
         }
     }
 
-    update(table: PhysicsTable, battle: Battle, cueSpeed: number) {
+    update(table: PhysicsTable, battle: Battle) {
         if (this.silent) return;
-        this.roll(cueSpeed);
         this.impact(table.ballImpact, table.railImpact);
         let pocket = false, hurt = false, blast = 0;
         for (const event of battle.events) {
@@ -110,7 +93,6 @@ export class TableSound {
     }
 
     stop() {
-        this.rollLevel = 0;
         for (const source of this.sources.values()) {
             if (source.isValid) source.stop();
         }
