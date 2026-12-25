@@ -10,7 +10,7 @@ project = Path(__file__).resolve().parents[1]
 bpy.ops.wm.open_mainfile(filepath=str(project / 'art-source/Royal.blend'))
 # These values are surface IDs in ClubSurface.effect. The table is a single draw.
 materials = ['Tour cloth', 'Cushion', 'Wood long', 'Wood short', 'Champagne',
-             'Highlights', 'Bronze', 'Gunmetal', 'Pebble leather', 'Void']
+             'Highlights', 'Bronze', 'Gunmetal', 'Pebble leather', 'Void', 'Thread']
 scene = bpy.context.scene
 parts = []
 for collection in list(scene.collection.children)[:3]:
@@ -20,13 +20,15 @@ for collection in list(scene.collection.children)[:3]:
         surface = obj.data.materials[0].name
         if surface not in materials:
             continue
+        if surface == 'Void':
+            obj.location.z = -2.34
         for modifier in list(obj.modifiers):
             if modifier.type == 'BEVEL':
-                if modifier.width < .016:
+                if modifier.width < .016 and surface != 'Tour cloth':
                     obj.modifiers.remove(modifier)
                 else:
                     # Preserve the rounded cushion nose and broad polished rail edges.
-                    modifier.segments = 3 if modifier.width >= .045 else 2
+                    modifier.segments = 4 if modifier.width >= .045 else 2
         parts.append((obj, materials.index(surface)))
 
 # Bake the pocket subtractions first. Dissolve coplanar cuts and subpixel arcs.
@@ -39,7 +41,7 @@ for obj, surface in parts:
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=.00025)
     bmesh.ops.dissolve_limit(bm, angle_limit=radians(1.0), verts=bm.verts[:], edges=bm.edges[:])
     if surface in (4, 5, 6, 8, 9) and len(bm.verts) > 90:
-        bmesh.ops.dissolve_limit(bm, angle_limit=radians(6), verts=bm.verts[:], edges=bm.edges[:])
+        bmesh.ops.dissolve_limit(bm, angle_limit=radians(4.5), verts=bm.verts[:], edges=bm.edges[:])
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
     # Bottom faces cannot be seen from the rail-height-limited orbit.
     bottom = [f for f in bm.faces if f.normal.z < -.98]
@@ -54,6 +56,65 @@ for obj, surface in parts:
         faces.append(tuple(offset+v.index for v in face.verts))
         ids.append(surface)
     bm.free()
+
+# One unit is one ball diameter. A 57.15 mm ball puts the slate 742 mm above the floor.
+# Revolve the metal ferrules, reeded legs and leather drop pockets into the same draw.
+def turn(x, y, profile, sides, fluting=0):
+    start = len(positions)
+    for radius, level, _ in profile:
+        for i in range(sides):
+            angle = 2 * i * 3.14159265 / sides
+            r = radius + fluting * cos(angle * 12)
+            positions.append((x + r * cos(angle), y + r * sin(angle), level))
+    for ring, (_, _, material) in enumerate(profile[1:]):
+        offset = start + ring * sides
+        for i in range(sides):
+            a, b = offset + i, offset + (i + 1) % sides
+            faces.extend(((a, b, b + sides), (a, b + sides, a + sides)))
+            ids.extend((material, material))
+
+
+def apron(x, y, length, across):
+    # Routed side panel with a brass fillet and a rebated lower edge.
+    section = [(0, -3.96, 7), (.19, -3.96, 7), (.265, -3.89, 6), (.265, -3.76, 4),
+               (.20, -3.69, 6), (.20, -2.12, 2 if across else 3), (.27, -2.06, 6),
+               (.27, -1.98, 5), (.22, -1.93, 6), (.24, -1.68, 7), (-.28, -1.68, 7), (-.28, -3.96, 7)]
+    offset = len(positions)
+    for depth, level, _ in section:
+        for sign in (-1, 1):
+            along = sign * length * .5
+            if across:
+                positions.append((x + depth, along, level))
+            else:
+                positions.append((-along, y + depth, level))
+    for i, (_, _, material) in enumerate(section):
+        a, b = offset + 2 * (i - 1 if i else len(section) - 1), offset + 2 * i
+        faces.extend(((a, a + 1, b), (a + 1, b + 1, b)))
+        ids.extend((material, material))
+
+
+for x in (-5.32, 5.32):
+    for y in (-10.85, 10.85):
+        turn(x, y, [(.9, -13.5, 7), (1.04, -13.42, 7), (1.08, -13.29, 6),
+                    (1.08, -13.16, 5), (.98, -13.09, 4), (.76, -13.06, 7),
+                    (.76, -12.62, 6), (.94, -12.56, 5), (.94, -12.28, 4),
+                    (.86, -12.2, 6)], 28)
+        turn(x, y, [(.82, -12.25, 2), (1.17, -5.08, 2), (1.19, -4.82, 2)], 48, .033)
+        turn(x, y, [(1.17, -5.13, 7), (1.26, -5.07, 5), (1.26, -4.91, 4),
+                    (1.20, -4.85, 6), (1.43, -4.48, 7), (1.55, -4.42, 4),
+                    (1.55, -4.29, 5), (1.46, -4.22, 6), (1.46, -1.68, 7)], 28)
+
+for sign in (-1, 1):
+    # Rotate the opposite apron as a unit so its bevels still face outwards.
+    start = len(positions)
+    apron(6.99, 0, 24.25, True)
+    apron(0, 12.44, 14.46, False)
+    positions[start:] = [(sign*x, sign*y, z) for x, y, z in positions[start:]]
+    for y in (-11.93, 0, 11.93):
+        # The liner winds down on the inside. Radius remains larger than a ball.
+        turn(sign * 5.93, y, [(.784, -.458, 8), (.788, -.62, 8), (.772, -.69, 6),
+                             (.756, -.73, 7), (.733, -1.44, 8), (.675, -1.55, 7),
+                             (.65, -2.13, 8), (.52, -2.32, 9)], 36)
 
 mesh = bpy.data.meshes.new('Table')
 mesh.from_pydata(positions, [], faces)
@@ -96,6 +157,52 @@ def occlusion(point, normal):
     return blocked / len(samples)
 
 
+# A world-space lighting map resolves the actual pocket cut-outs and cushion noses.
+# Store key and fill visibility separately from ambient so all cloth colours share it.
+def bake_bed():
+    import numpy as np
+    width, height = 256, 512
+    data = np.ones((height, width, 4), dtype=np.float32)
+    lights = [bpy.data.objects[name] for name in ('Softbox', 'Softbox.001')]
+    panels = []
+    for light in lights:
+        panel = []
+        for i in range(5):
+            for j in range(5):
+                point = Vector(((i - 2) * light.data.size / 5, (j - 2) * light.data.size_y / 5, 0))
+                panel.append(light.matrix_world @ point)
+        panels.append(panel)
+    for row in range(height):
+        y = 24 * ((row + .5) / height - .5)
+        for col in range(width):
+            x = 12 * ((col + .5) / width - .5)
+            border = min(6 - abs(x), 12 - abs(y))
+            if border > 1.75:
+                continue
+            point = Vector((x, y, -.496))
+            for channel, panel in enumerate(panels):
+                blocked = sum(bvh.ray_cast(point, source - point, 2.7)[0] is not None for source in panel)
+                data[row, col, channel] = 1 - blocked / len(panel)
+            ambient = 0
+            for ray in samples:
+                distance = bvh.ray_cast(point, ray, 1.75)[3]
+                if distance is not None:
+                    ambient += 1 - distance / 1.75
+            data[row, col, 2] = 1 - ambient / len(samples)
+    # Filter visibility, not albedo, so the cloth texture stays crisp under the penumbra.
+    for axis in (0, 1):
+        padded = np.pad(data, [(2, 2) if n == axis else (0, 0) for n in range(3)], mode='edge')
+        data = sum(weight * padded.take(range(i, i + data.shape[axis]), axis=axis)
+                   for i, weight in enumerate((1, 4, 6, 4, 1))) / 16
+    image = bpy.data.images.new('Bed light', width=width, height=height, alpha=False)
+    image.colorspace_settings.name = 'Non-Color'
+    image.pixels.foreach_set(data.ravel())
+    image.filepath_raw = str(project / 'assets/resources/Bed.png')
+    image.file_format = 'PNG'
+    image.save()
+
+
+bake_bed()
 uv = mesh.uv_layers.new(name='Surface')
 baked = {}
 for poly, surface in zip(mesh.polygons, ids):
@@ -115,7 +222,7 @@ print('Table triangles',len(faces),'per surface',[ids.count(i) for i in range(le
 
 # A single smooth resin shell shared by all nine finishes.
 bpy.ops.object.select_all(action='DESELECT')
-bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=22, radius=.5)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=26, radius=.5)
 ball = bpy.context.object
 ball.name = 'Ball'
 ball.data.name = 'Ball'

@@ -4,7 +4,7 @@ Run with Python, NumPy and Pillow. Values are authored in ClubSurface's display 
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 
 assets = Path(__file__).resolve().parents[1] / 'assets/resources'
@@ -49,7 +49,45 @@ def surface_atlas():
     weft = np.cos(2 * np.pi * (v * 88 - u * 151))
     cloth = .5 + fibre + .08 * (warp + weft) + .15 * noise(u, v, 108, 207)
     nap = .5 + .23 * noise(u, v, 9, 5) + .15 * noise(u, v, 31, 17) + .08 * noise(u, v, 73, 57)
+    # Narrow longitudinal pores and short broken threads in the weave.
+    walnut += .052 * noise(cut, v, 380, 86) + .056 * noise(cut, v, 74, 3)
+    cloth += .064 * noise(u + v, v, 226, 95)
     pixels(np.dstack((walnut, cloth, nap))).save(assets / 'Walnut.jpg', quality=91, subsampling=0)
+
+
+def club_floor():
+    # Smoked oak parquet and a double brass perimeter, in units of one ball diameter.
+    u, v = grid(1024)
+    x, z = (u - .5) * 74, (v - .5) * 74
+    a = (x + z) / (1.42 * np.sqrt(2))
+    b = (x - z) / (1.42 * np.sqrt(2))
+    # A diagonal row alternates four-unit horizontal and vertical planks.
+    row = np.floor((np.floor(a) + np.floor(b)) / 4)
+    across = (row % 2) == 0
+    width = np.where(across, b, a)
+    length = np.where(across, a, b) + np.floor(width) - row * 4
+    grain = noise(width * .08, length * .014, 184, 64)
+    joints = np.minimum(.5 - abs(width % 1 - .5), 2 - abs(length - 2))
+    hue = np.sin(np.floor(width) * 721.3 + row * 15.2)
+    oak = (.87 + .14 * hue + .08 * grain) * (.66 + .34 * np.clip(joints * 26, 0, 1))
+    floor = oak[:, :, None] * np.array([.172, .112, .082])
+    edge = np.abs(np.dstack((x, z))) - (11.5, 17.5)
+    radius = np.linalg.norm(np.maximum(edge, 0), axis=2)
+    rug = np.array([.036, .098, .104]) * (1 + noise(u, v, 413, 480) * .12)[:, :, None]
+    floor = np.where((radius < 3.9)[:, :, None], rug, floor)
+    braid = np.exp(-((radius - 3.53) / .058) ** 2) + .57 * np.exp(-((radius - 3.24) / .1) ** 2)
+    floor += braid[:, :, None] * [.245, .128, .035]
+    # Raked light pools fade into a blue-black perimeter beyond the table.
+    warm = np.exp(-((x + 12) / 8) ** 2 - ((z - 5) / 21) ** 2)
+    cool = np.exp(-((x - 10) / 10) ** 2 - ((z + 8) / 17) ** 2)
+    cast = 1 - .82 * np.exp(-(x / 8.7) ** 4 - (z / 15.1) ** 4)
+    feet = (np.abs(x) - 5.32) ** 2 + (np.abs(z) - 10.85) ** 2
+    cast *= 1 - .87 * np.exp(-feet / 2.4)
+    floor *= (.44 + .84 * warm + .56 * cool)[:, :, None] * cast[:, :, None]
+    floor += warm[:, :, None] * [.036,.018,.006] + cool[:, :, None] * [.002,.014,.029]
+    fade = np.clip((30 - np.maximum(abs(x), abs(z))) / 9, 0, 1)
+    floor = floor * fade[:, :, None] + np.array([.012,.026,.032])
+    pixels(floor).filter(ImageFilter.GaussianBlur(1.45)).save(assets / 'Club.jpg', quality=94)
 
 
 def studio():
@@ -82,12 +120,20 @@ def studio():
         light += .17 * np.exp(-radius ** 2 * .65) + .074 * np.exp(-radius ** 2 * .082)
         room[:] += (light * (depth > 0))[:, :, None] * colour
 
-    panel((-.65, 1, -.36), .43, .138, (1, .944, .827))
-    panel((.52, .91, -1), .46, .102, (.76, .878, 1))
-    panel((.91, .76, .65), .18, .28, (.94, .9, .8))
-    panel((-.46, .54, 1), .39, .075, (.69, .76, .84))
-    panel((-1, .22, -.52), .28, .048, (.87, .615, .309))
-    panel((1, .31, -.27), .075, .32, (.48, .61, .77))
+    # Rectangular sources occupy the same sides of the room as the Royal.blend area lights.
+    panel((-6, 14, -4), .35, .195, (1, .972, .88))
+    panel((6, 10, 3), .225, .19, (.87, .94, 1))
+    panel((0, 7, -15), .40, .064, (.72, .84, .94))
+    panel((-10, 3, 9), .31, .039, (.89, .717, .504))
+    panel((1, 4, 19), .206, .033, (1, .842, .654))
+    panel((12, 4, -4), .425, .043, (.68, .805, .895))
+    # Dark timber wall panels, warm wall lamps and muted blue window transoms.
+    azimuth = np.arctan2(direction[:, :, :1], direction[:, :, 2:])
+    belt = np.exp(-((height - .145) / .1) ** 2)
+    room += belt * (.52 + .48 * np.cos(azimuth * 24)) * [.066, .044, .028]
+    sconces = np.maximum(0, np.cos(azimuth * 11)) ** 28
+    room += sconces * np.exp(-((height - .16) / .042) ** 2) * [.61, .367, .139]
+    room += np.exp(-((height - .34) / .08) ** 2) * (.5 + .5 * np.cos(azimuth * 14)) * [.049, .081, .116]
     pixels(room).save(assets / 'Studio.jpg', quality=95, subsampling=0)
 
 
@@ -95,9 +141,9 @@ def contact_shadow():
     u, v = grid(128)
     x, z = (u - .5) * 2.55, (v - .5) * 2.55
     radius_sq = x * x + z * z
-    contact = .55 * np.exp(-radius_sq / .069)
-    penumbra = .32 * np.exp(-radius_sq / .335)
-    cast = .23 * np.exp(-((x - .215) ** 2 + (z - .11) ** 2) / .305)
+    contact = .61 * np.exp(-radius_sq / .061)
+    penumbra = .29 * np.exp(-radius_sq / .328)
+    cast = .324 * np.exp(-((x - .256) ** 2 + z ** 2) / .235)
     opacity = (contact + penumbra + cast) * np.clip((1.52 - radius_sq) * 2, 0, 1)
     shadow = np.zeros((*u.shape, 4), dtype=np.float32)
     shadow[:, :, :3] = [.009, .031, .03]
@@ -109,3 +155,4 @@ if __name__ == '__main__':
     surface_atlas()
     studio()
     contact_shadow()
+    club_floor()

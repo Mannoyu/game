@@ -175,7 +175,7 @@ export class TableGame extends Component {
             if (event.kind === 'sink') this.art.sink(event.point, event.number, event.target);
         }
         this.feedback.draw(dt, session, this.table.active);
-        this.art.update(dt, this.cue, this.shot);
+        this.art.update(dt, this.cue, this.shot, this.table.active);
         this.panels.draw(session);
     }
 }

@@ -10,6 +10,7 @@ export class TableCamera {
     private yaw = OPENING_YAW;
     private desired = this.yaw;
     private lift = 0;
+    private liftSpeed = 0;
     private wasMoving = false;
     private edgeLift = 0;
     private readonly anchor = new Vec3();
@@ -22,13 +23,13 @@ export class TableCamera {
     constructor(readonly camera: Camera) {
         camera.projection = Camera.ProjectionType.PERSPECTIVE;
         camera.fovAxis = Camera.FOVAxis.VERTICAL;
-        camera.near = .12;
+        camera.near = .42;
         camera.far = 100;
     }
 
     reset(cue: Ball) {
         this.yaw = this.desired = OPENING_YAW;
-        this.lift = this.edgeLift = 0;
+        this.lift = this.liftSpeed = this.edgeLift = 0;
         this.wasMoving = false;
         this.anchor.set(cue.position);
         this.lastCue.set(cue.position);
@@ -65,7 +66,13 @@ export class TableCamera {
 
         // Retaking a rolling cue stops physics. Keep one elevated framing across the chain.
         const targetLift = moving || rageView ? 1 : 0;
-        this.lift += (targetLift - this.lift) * (1 - Math.exp(-5 * dt));
+        // Analytic critically damped crane. Keep the same velocity when a shot reverses the move.
+        const frequency = targetLift ? 11 : 8;
+        const decay = Math.exp(-frequency * dt);
+        const offset = this.lift - targetLift;
+        const travel = (this.liftSpeed + frequency * offset) * dt;
+        this.lift = targetLift + (offset + travel) * decay;
+        this.liftSpeed = (this.liftSpeed - frequency * travel) * decay;
         if (rageView) {
             // Track displacement even before the drag crosses the input dead zone.
             this.anchor.x += cue.position.x - this.lastCue.x;
@@ -80,13 +87,15 @@ export class TableCamera {
         const gap = Math.min(6 - Math.abs(cue.position.x), 12 - Math.abs(cue.position.z));
         const nearRail = Math.min(1, Math.max(0, (1.34 - gap) / .84));
         this.edgeLift += (nearRail - this.edgeLift) * (1 - Math.exp(-12 * dt));
-        const pitch = (34 + Math.max(17 * this.lift, 28 * this.edgeLift)) * DEG;
-        const distance = 13.8 + portrait * 3.6 + this.lift * 5;
-        const lead = (1.53 + portrait * .62) * (1 - .74 * this.lift);
+        // A lower address angle shows the apron and the depth of the near pockets.
+        // The lens stays fixed during the shot. Dolly out with the crane to reveal the banks.
+        const pitch = (31 + Math.max(20 * this.lift, 31 * this.edgeLift)) * DEG;
+        const distance = 13.65 + portrait * 3.25 + this.lift * 6.05;
+        const lead = (1.5 + portrait * .54) * (1 - .69 * this.lift);
         Vec3.scaleAndAdd(this.focus, this.anchor, this.forward, lead);
         Vec3.scaleAndAdd(this.eye, this.focus, this.forward, -distance * Math.cos(pitch));
         this.eye.y = distance * Math.sin(pitch);
-        this.camera.fov = 25 + portrait * 14;
+        this.camera.fov = 24 + portrait * 12.5;
         this.camera.node.setPosition(this.eye);
         this.camera.node.lookAt(this.focus);
         // Input, target rings and minimap must observe the same pose this frame.

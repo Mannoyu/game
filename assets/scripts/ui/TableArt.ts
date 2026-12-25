@@ -15,7 +15,7 @@ function load<T extends Mesh | Texture2D | EffectAsset>(path: string, type: new 
 function loadTable() {
     return Promise.all([
         load('ClubSurface', EffectAsset), load('Table/Table', Mesh), load('Ball/Ball', Mesh), load('Cue/Cue', Mesh),
-        ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal', 'Studio'].map(name => load(name + '/texture', Texture2D)),
+        ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal', 'Studio', 'Bed'].map(name => load(name + '/texture', Texture2D)),
     ] as const);
 }
 
@@ -43,7 +43,10 @@ export class TableArt {
     private sphere!: Mesh;
     private plane = utils.createMesh(primitives.plane({ width: 1, length: 1, widthSegments: 1, lengthSegments: 1 }));
     private shade!: Material;
-    private white!: Material;
+    private readonly pigments: Vec4[] = [];
+    private readonly neighbour = new Float32Array(4);
+    private readonly reflection = new Float32Array(4);
+    private readonly shadowTilt = new Quat();
     private flashing = new Map<Ball, number>();
     private sinks: { renderer: MeshRenderer, time: number, origin: Vec3 }[] = [];
     private stick!: Node;
@@ -55,29 +58,23 @@ export class TableArt {
     constructor(private root: Node) {}
 
     async init() {
-        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio] = await (opening ?? loadTable());
+        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio, bed] = await (opening ?? loadTable());
         opening = undefined;
         if (!this.root.isValid) return;
-        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio];
+        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio, bed];
         this.atlas = atlas;
-        this.white = new Material();
-        this.white.initialize({ effectName: 'builtin-unlit' });
-        this.white.setProperty('mainColor', new Color(255,241,190));
-        this.materials.push(this.white);
         for (const asset of this.assets) asset.addRef();
         this.sphere = sphere;
         this.shade = this.material(shade, true, true);
         const floor = child(this.root, 'Club');
-        floor.setPosition(0, -1.88, 0);
-        floor.setScale(185, 1, 185);
+        floor.setPosition(0, -13.49, 0);
+        floor.setScale(74, 1, 74);
+        floor.setRotationFromEuler(0, 180, 0);
         this.render(floor, this.plane, this.material(club));
-        const base = child(this.root, 'Table shadow');
-        base.setScale(43, 1, 72);
-        base.setPosition(.3, -1.8, .5);
-        this.render(base, this.plane, this.shade);
         const cabinet = this.cabinet = new Material();
         cabinet.initialize({ effectAsset: surface });
         cabinet.setProperty('surfaceMap', felt);
+        cabinet.setProperty('bedMap', bed);
         cabinet.setProperty('studioMap', studio);
         this.materials.push(cabinet);
         this.render(child(this.root, 'Walnut'), table, cabinet);
@@ -88,7 +85,9 @@ export class TableArt {
             paint.setProperty('surfaceMap', ivory);
             paint.setProperty('studioMap', studio);
             const rgb = new Color().fromHEX(palette[i]);
-            paint.setProperty('tint', new Vec4(rgb.r / 255, rgb.g / 255, rgb.b / 255, i));
+            const pigment = new Vec4(rgb.r / 255, rgb.g / 255, rgb.b / 255, i);
+            this.pigments.push(pigment);
+            paint.setProperty('tint', pigment);
             this.materials.push(paint);
             this.paint.push(paint);
         }
@@ -137,14 +136,17 @@ export class TableArt {
         for (const sink of this.sinks) hide(sink.renderer.node);
         if (!this.display) {
             this.display = child(this.root, 'Club showcase');
-            const layout = [[0,5.28,10.78], [1,3.02,10.54], [8,2.56,9.61], [3,3.61,9.68]];
+            const layout = [[0,5.04,10.8], [1,2.71,10.44], [8,2.41,9.42], [3,3.49,9.67]];
             for (const [number, x, z] of layout) {
                 const skin = child(this.display, 'Sample');
                 skin.setPosition(x, 0, z);
                 skin.setRotationFromEuler(number ? 48 : 24, 36, (number - 4) * 4);
-                this.render(skin, this.sphere, this.paint[number]);
+                const renderer = this.render(skin, this.sphere, this.paint[number]);
+                const nearest = layout.filter(item => item[0] !== number).sort((a, b) =>
+                    Math.hypot(a[1] - x, a[2] - z) - Math.hypot(b[1] - x, b[2] - z))[0];
+                this.reflectBall(renderer, nearest[1], nearest[2], .5, nearest[0], 0);
                 const shadow = child(this.display, 'Contact shadow');
-                shadow.setPosition(x, -.488, z);
+                this.placeShadow(shadow, x, z);
                 shadow.setScale(2.55, 1, 2.55);
                 this.render(shadow, this.plane, this.shade);
             }
@@ -188,6 +190,8 @@ export class TableArt {
         this.flashing.delete(ball);
         if (!this.visual.has(ball)) {
             const skin = child(ball.node, 'Lacquer');
+            // Split balls share the physics plane but their smaller shells still touch the bed.
+            if (ball.role === 'split') skin.setPosition(0, .5 - .5 / ball.node.scale.y, 0);
             this.visual.set(ball, this.render(skin, this.sphere, this.paint[ball.number]));
             const node = child(this.root, 'Contact shadow');
             this.render(node, this.plane, this.shade);
@@ -203,13 +207,51 @@ export class TableArt {
     }
 
     flash(id: number) {
-        for (const [ball, renderer] of this.visual) {
+        for (const ball of this.visual.keys()) {
             if (ball.id === id && ball.node.active) {
-                renderer.setSharedMaterial(this.white, 0);
                 this.flashing.set(ball, .085);
                 break;
             }
         }
+    }
+
+    private placeShadow(node: Node, x: number, z: number) {
+        node.setPosition(x, -.488, z);
+        // The penumbra points away from the warm softbox at (-6, 14, -4).
+        const yaw = Math.atan2(-z - 4, x + 6);
+        Quat.fromAxisAngle(this.shadowTilt, Vec3.UP, yaw);
+        node.setRotation(this.shadowTilt);
+    }
+
+    private reflectBall(renderer: MeshRenderer, x: number, z: number, radius: number, number: number, flash: number) {
+        const tint = this.pigments[number];
+        this.neighbour[0] = x;
+        this.neighbour[1] = z;
+        this.neighbour[2] = radius;
+        this.neighbour[3] = flash;
+        this.reflection[0] = tint.x;
+        this.reflection[1] = tint.y;
+        this.reflection[2] = tint.z;
+        renderer.setInstancedAttribute('a_neighbour', this.neighbour);
+        renderer.setInstancedAttribute('a_reflection', this.reflection);
+    }
+
+    // One nearby sphere per instance keeps reflection cost independent of the wave size.
+    private shadeBall(ball: Ball, renderer: MeshRenderer, active: readonly Ball[]) {
+        let closest: Ball | undefined;
+        let best = 9;
+        for (const other of active) {
+            if (other === ball) continue;
+            const dx = other.position.x - ball.position.x;
+            const dz = other.position.z - ball.position.z;
+            const gap = dx * dx + dz * dz;
+            if (gap < best) {
+                best = gap;
+                closest = other;
+            }
+        }
+        this.reflectBall(renderer, closest?.position.x ?? 0, closest?.position.z ?? 0,
+            closest ? .5 * closest.node.scale.x : 0, closest?.number ?? 0, (this.flashing.get(ball) ?? 0) / .085);
     }
 
     sink(position: Vec3, number: number, id: number) {
@@ -237,27 +279,25 @@ export class TableArt {
         this.flashing.clear();
     }
 
-    update(dt: number, cue: Ball, shot: ShotController) {
+    update(dt: number, cue: Ball, shot: ShotController, active: readonly Ball[]) {
         for (const [ball, remaining] of this.flashing) {
             if (remaining > dt) this.flashing.set(ball, remaining-dt);
-            else {
-                this.visual.get(ball)!.setSharedMaterial(this.paint[ball.number],0);
-                this.flashing.delete(ball);
-            }
+            else this.flashing.delete(ball);
         }
         for (const item of this.sinks) {
             const node = item.renderer.node;
             if (!node.active) continue;
-            const scale = Math.max(0, 1 - (item.time += dt) / .24);
-            node.setPosition(item.origin.x, scale * .68 - .68, item.origin.z);
-            node.setScale(scale,scale,scale);
-            node.active = scale > 0;
+            const fall = Math.min(1, (item.time += dt) / .25);
+            node.setPosition(item.origin.x, -1.78 * fall * fall, item.origin.z);
+            node.active = fall < 1;
         }
         for (const [ball, node] of this.shadow) {
             node.active = ball.node.active;
             if (!node.active) continue;
-            node.setPosition(ball.position.x, -.488, ball.position.z);
-            this.visual.get(ball)!.node.setRotation(ball.shell);
+            this.placeShadow(node, ball.position.x, ball.position.z);
+            const renderer = this.visual.get(ball)!;
+            renderer.node.setRotation(ball.shell);
+            this.shadeBall(ball, renderer, active);
         }
         this.stick.active = !!shot.power || shot.contact;
         if (this.stick.active) this.positionCue(cue.position, shot);
