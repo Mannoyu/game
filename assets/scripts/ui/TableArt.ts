@@ -112,12 +112,8 @@ export class TableArt {
         const cloth = tint(finishes.cloth[outfit.cloth].color, outfit.balls);
         this.cabinet.setProperty('clothTint', cloth);
         this.cabinet.setProperty('frameTint', tint(frame.color, outfit.frame));
-        const trim = tint(frame.metal!);
-        this.cabinet.setProperty('trimTint', trim);
-        for (const material of this.paint) {
-            material.setProperty('clothTint', cloth);
-            material.setProperty('trimTint', trim);
-        }
+        this.cabinet.setProperty('trimTint', tint(frame.metal!));
+        for (const material of this.paint) material.setProperty('clothTint', cloth);
     }
 
     // The display uses the actual table and shaders. Only render nodes are hidden.

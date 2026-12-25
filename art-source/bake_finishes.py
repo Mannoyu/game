@@ -43,15 +43,17 @@ def surface_atlas():
     walnut = .54 + .23 * noise(cut, v, 18, 4) + .13 * noise(cut, v, 99, 6)
     walnut += .065 * ring - .12 * np.maximum(0, ring) ** 8 + .09 * pores
     walnut -= .2 * np.maximum(0, -pores - .43)
-    # G: short wool fibres and a soft diagonal weave. B: larger patches of brushed nap.
-    fibre = rng.normal(0, .137, u.shape)
-    warp = np.sin(2 * np.pi * (u * 91 + v * 145))
-    weft = np.cos(2 * np.pi * (v * 88 - u * 151))
-    cloth = .5 + fibre + .08 * (warp + weft) + .15 * noise(u, v, 108, 207)
-    nap = .5 + .23 * noise(u, v, 9, 5) + .15 * noise(u, v, 31, 17) + .08 * noise(u, v, 73, 57)
-    # Narrow longitudinal pores and short broken threads in the weave.
+    # G: short combed fibres. Stagger the weave to avoid a regular screen pattern.
+    strands = rng.normal(0, .136, u.shape)
+    fibre = strands + .44 * np.roll(strands, 1, axis=0) + .29 * np.roll(strands, -1, axis=0)
+    slub = noise(u, v, 108, 207)
+    # B: low-frequency changes in the lay of the pile along the length of the table.
+    nap = .5 + .14 * noise(u, v, 9, 5) + .106 * noise(u, v, 31, 17) + .114 * noise(u, v, 73, 57)
     walnut += .052 * noise(cut, v, 380, 86) + .056 * noise(cut, v, 74, 3)
-    cloth += .064 * noise(u + v, v, 226, 95)
+    phase = .095 * noise(u + v, v, 226, 95) + .54 * nap
+    warp = np.sin(2 * np.pi * (u * 127 + v * 95 + phase))
+    weft = np.cos(2 * np.pi * (v * 137 - u * 93 + phase))
+    cloth = .5 + fibre + .082 * warp + .04 * weft + .061 * slub
     pixels(np.dstack((walnut, cloth, nap))).save(assets / 'Walnut.jpg', quality=91, subsampling=0)
 
 
@@ -196,9 +198,10 @@ def contact_shadow():
     u, v = grid(128)
     x, z = (u - .5) * 2.55, (v - .5) * 2.55
     radius_sq = x * x + z * z
-    contact = .61 * np.exp(-radius_sq / .061)
-    penumbra = .29 * np.exp(-radius_sq / .328)
-    cast = .324 * np.exp(-((x - .256) ** 2 + z ** 2) / .235)
+    # Tight contact at the foot, with a broader lobe cast away from the key.
+    contact = .73 * np.exp(-radius_sq / .046)
+    penumbra = .228 * np.exp(-radius_sq / .306)
+    cast = .343 * np.exp(-((x - .33) ** 2 / .283 + z ** 2 / .192))
     opacity = (contact + penumbra + cast) * np.clip((1.52 - radius_sq) * 2, 0, 1)
     shadow = np.zeros((*u.shape, 4), dtype=np.float32)
     shadow[:, :, :3] = [.009, .031, .03]

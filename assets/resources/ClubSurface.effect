@@ -139,27 +139,35 @@ CCProgram club-fs %{
         enamel = mix(enamel, ivory, badge);
         inkMask = badge * (1. - ink);
       }
-      // Two broad area lamps illuminate a pigmented core through a dielectric clear coat.
+      // Pigmented resin. Bounce from the bed tints the shadow gradually, even
+      // when the ball moves from the middle of the table towards a cushion.
       vec3 light = normalize(vec3(-6., 14., -4.) - worldPos);
       vec3 fill = normalize(vec3(6., 10., 3.) - worldPos);
-      float key = smoothstep(-.52, .96, dot(n, light));
-      float soft = smoothstep(-.64, 1., dot(n, fill));
-      vec3 diffuse = vec3(.171,.164,.16) + key * vec3(.538,.506,.449) + soft * vec3(.227,.26,.295);
-      float contact = smoothstep(-1., -.51, n.y);
-      float bounce = 1. - smoothstep(-.93, .08, n.y);
-      vec3 bed = clothTint.rgb;
-      vec3 lit = enamel * enamel * (diffuse + bed * .34 * bounce) + bed * bed * .042 * bounce;
-      lit *= .22 + .78 * contact;
+      float key = smoothstep(-.61, .98, dot(n, light));
+      float soft = smoothstep(-.78, 1., dot(n, fill));
+      float sky = smoothstep(-.85, .87, n.y);
+      vec3 diffuse = mix(vec3(.081,.074,.064), vec3(.24,.226,.222), sky);
+      diffuse += key * vec3(.515,.474,.416) + soft * vec3(.161,.188,.232);
+      float contact = smoothstep(-1., -.12, n.y);
+      float bounce = (1. - smoothstep(-.86, .21, n.y)) * contact;
+      vec3 bed = mix(vec3(.4), clothTint.rgb, .71);
+      // Light scatters back out of the pale resin around the number inlays.
+      float pale = min(enamel.r, min(enamel.g, enamel.b));
+      diffuse += (.104 + .14 * pale) * bed * bounce;
+      diffuse += (vec3(.176,.153,.118) * pale + .021) * (1. - sky);
+      // Warm spill from the left wall, below the two overhead lamps.
+      float side = max(0., dot(n, vec3(-.73,.22,.647)));
+      diffuse += vec3(.25,.193,.123) * side * side;
+      vec3 lit = enamel * enamel * diffuse;
+      lit *= .12 + .88 * contact;
+
+      // Only the overhead softboxes resolve sharply in the polished shell.
+      // Lower reflections merge into a broad, weak return from the felt.
+      float upper = smoothstep(.09, .42, ray.y);
+      float mainLamp = smoothstep(.67, .98, dot(ray, light));
       vec3 room = studio(ray);
-      // Handle the near field separately. The fixed room reflection should terminate on
-      // the cloth, rail or another moving ball before reaching the distant light dome.
-      vec2 gap = vec2(6., 12.) - worldPos.xz * sign(ray.xz);
-      vec2 travel = gap / max(abs(ray.xz), vec2(.0001));
-      float railY = worldPos.y + ray.y * min(travel.x, travel.y);
-      float cushion = smoothstep(-.52, -.32, railY) * (1. - smoothstep(.06, .26, railY));
-      room = mix(room, bed * .56 * contact, 1. - smoothstep(-.58, -.36, railY));
-      room = mix(room, bed * .31, cushion);
-      room += trimTint.rgb * .46 * (1. - smoothstep(.015, .12, abs(railY - .27)));
+      vec3 specular = room * room * upper * (.225 + .29 * mainLamp);
+      specular += bed * bed * (.012 * contact * (1. - upper));
       #if USE_INSTANCING
         if (neighbour.z > 0.) {
           vec3 offset = vec3(neighbour.x, neighbour.z - .5, neighbour.y) - worldPos;
@@ -168,19 +176,18 @@ CCProgram club-fs %{
           float solidAngle = min(1., neighbour.z * neighbour.z / d2);
           float nearMask = 1. - smoothstep(4., 6.25, d2);
           float occlusion = facing * solidAngle * nearMask;
-          lit *= 1. - .56 * occlusion;
-          lit += reflectionColor * reflectionColor * occlusion * .038;
+          lit *= 1. - .63 * occlusion;
+          lit += reflectionColor * reflectionColor * occlusion * .018;
           float along = max(0., dot(offset, ray));
           float miss = (d2 - along * along) / (neighbour.z * neighbour.z);
-          float visible = (1. - smoothstep(.74, 1.16, miss)) * nearMask;
-          vec3 reflected = reflectionColor * (.68 - .24 * miss) + vec3(.055);
-          room = mix(room, reflected, visible);
+          float visible = (1. - smoothstep(.12, 1.62, miss)) * nearMask * facing;
+          vec3 reflected = reflectionColor * reflectionColor * .043;
+          specular = mix(specular, reflected, visible);
         }
       #endif
-      float fresnel = .045 + .955 * rim;
-      vec3 reflectedLight = room * room * (.56 + 1.28 * room);
-      vec3 specular = reflectedLight * (.79 + 1.55 * fresnel) * (1. - .81 * inkMask);
-      lit = lit * (1. - .46 * fresnel) + vec3(.062,.091,.112) * rim;
+      specular *= (1. + 1.12 * rim) * (1. - .84 * inkMask);
+      vec3 edge = mix(bed * bed * .23, vec3(.09,.098,.119), sky);
+      lit = lit * (1. - .48 * rim) + edge * rim * contact;
       if (finishId > 2.5) {
         float film = .5 + .5 * dot(ray, light);
         lit += mix(vec3(.098,.02,.14), vec3(.003,.17,.15), film) * (.16 + .84 * rim);
@@ -201,16 +208,18 @@ CCProgram club-fs %{
       return finish + studio(ray) * vec3(.49,.425,.36) + vec3(.1,.087,.066) * rim;
     }
   #else
-    vec3 baize(vec3 n, float key, float rim) {
+    vec3 baize(vec3 n, vec3 eye, float key, float rim) {
       vec2 p = worldPos.xz;
-      // The short pile catches more light across the weave than along the nap.
+      // A texel spans about 0.4 mm on the bed. Cross the two yarn directions
+      // at different scales to break up tiling as the camera tracks a shot.
       vec2 weave = p + worldPos.y * vec2(.76, .63);
-      vec3 threads = texture(surfaceMap, weave * .183).rgb;
-      vec3 nap = texture(surfaceMap, weave.yx * .073).rgb;
-      float fibre = 1. + .245 * (threads.g - .5) + .12 * (nap.g - .5) + .096 * (nap.b - .5);
+      vec2 threads = texture(surfaceMap, weave * .268).gb - .5;
+      vec2 crossWeave = texture(surfaceMap, weave.yx * vec2(.151, -.177)).gb - .5;
+      float nap = .68 * threads.y + .32 * crossWeave.y;
+      float fibre = 1. + .224 * threads.x + .084 * crossWeave.x + .063 * nap;
       vec2 pool = vec2(p.x * .092, (sqrt(p.y * p.y + 2.) - 4.5) * .083);
       float lamp = exp(-dot(pool, pool));
-      vec3 felt = clothTint.rgb * mix(vec3(.61,.675,.688), vec3(1.), lamp);
+      vec3 felt = clothTint.rgb * mix(vec3(.425,.461,.478), vec3(.963,.933,.947), lamp);
       if (surface > .5) {
         float face = .47 + .24 * max(0., n.y) + .29 * key;
         float seam = 1. - smoothstep(.002, .021, abs(worldPos.y - .134));
@@ -219,7 +228,11 @@ CCProgram club-fs %{
       vec3 visibility = texture(bedMap, p * vec2(1./12., 1./24.) + .5).rgb;
       vec3 diffuse = vec3(.379,.344,.301) * visibility.r + vec3(.19,.224,.27) * visibility.g;
       diffuse += vec3(.431,.432,.429) * visibility.b;
-      vec3 fuzz = vec3(.057,.085,.082) * rim * (.68 + .64 * threads.b);
+      // The pile is brushed down the table. Its sheen opens up at shallow
+      // viewing angles and fades when viewed into the nap.
+      float grazing = 1. - clamp(eye.y, 0., 1.);
+      float sheen = grazing * grazing * (.74 + .31 * eye.z + .32 * nap);
+      vec3 fuzz = mix(clothTint.rgb, vec3(.87,.9,.95), .49) * (.012 + .113 * sheen);
       // Muted linen head string and two embedded spots at the quarter points.
       float line = (1. - smoothstep(.004, .019, abs(p.y - 6.))) * .155;
       float mark = length(vec2(p.x, abs(p.y) - 6.));
@@ -306,9 +319,9 @@ CCProgram club-fs %{
       return sqrt(energy / (energy + .81));
     }
 
-    vec3 tableFinish(vec3 n, vec3 ray, float rim) {
+    vec3 tableFinish(vec3 n, vec3 ray, vec3 eye, float rim) {
       float key = max(dot(n, normalize(vec3(-.5, 1., .3))), 0.);
-      if (surface < 1.5) return baize(n, key, rim);
+      if (surface < 1.5) return baize(n, eye, key, rim);
       if (surface > 9.5) {
         float stitch = .68 + .32 * max(n.y, 0.);
         return vec3(.63,.417,.23) * stitch * (1. - bakedAO) * smoothstep(-.5, .29, worldPos.y);
@@ -358,7 +371,7 @@ CCProgram club-fs %{
     #elif CUE_SURFACE
       return vec4(maple(n, ray, rim), 1.);
     #else
-      return vec4(tableFinish(n, ray, rim), 1.);
+      return vec4(tableFinish(n, ray, eye, rim), 1.);
     #endif
   }
 }%
