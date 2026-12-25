@@ -15,7 +15,7 @@ function load<T extends Mesh | Texture2D | EffectAsset>(path: string, type: new 
 function loadTable() {
     return Promise.all([
         load('ClubSurface', EffectAsset), load('Table/Table', Mesh), load('Ball/Ball', Mesh), load('Cue/Cue', Mesh),
-        ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal', 'Studio', 'Bed'].map(name => load(name + '/texture', Texture2D)),
+        ...['Walnut', 'Ivory', 'Shade', 'Maple', 'Club', 'Royal', 'Studio', 'Bed', 'Alloy', 'Finish'].map(name => load(name + '/texture', Texture2D)),
     ] as const);
 }
 
@@ -58,10 +58,10 @@ export class TableArt {
     constructor(private root: Node) {}
 
     async init() {
-        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio, bed] = await (opening ?? loadTable());
+        const [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio, bed, alloy, finish] = await (opening ?? loadTable());
         opening = undefined;
         if (!this.root.isValid) return;
-        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio, bed];
+        this.assets = [surface, table, sphere, cue, felt, ivory, shade, maple, club, atlas, studio, bed, alloy, finish];
         this.atlas = atlas;
         for (const asset of this.assets) asset.addRef();
         this.sphere = sphere;
@@ -75,6 +75,8 @@ export class TableArt {
         cabinet.initialize({ effectAsset: surface });
         cabinet.setProperty('surfaceMap', felt);
         cabinet.setProperty('bedMap', bed);
+        cabinet.setProperty('alloyMap', alloy);
+        cabinet.setProperty('finishMap', finish);
         cabinet.setProperty('studioMap', studio);
         this.materials.push(cabinet);
         this.render(child(this.root, 'Walnut'), table, cabinet);

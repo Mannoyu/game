@@ -7,6 +7,8 @@ CCEffect %{
         surfaceMap: { value: white }
         studioMap: { value: black }
         bedMap: { value: white }
+        alloyMap: { value: black }
+        finishMap: { value: white }
         clothTint: { value: [.09, .505, .389, 0] }
         frameTint: { value: [.588, .29, .137, 0] }
         trimTint: { value: [.89, .634, .321, 0] }
@@ -33,6 +35,7 @@ CCProgram club-vs %{
   #else
     out float surface;
     out float bakedAO;
+    out float hardware;
   #endif
 
   vec4 vert () {
@@ -53,6 +56,7 @@ CCProgram club-vs %{
     #else
       // art-source/export_table.py packs the surface and its short-range occlusion together.
       surface = floor(a_texCoord.x * 16.0);
+      hardware = abs(a_texCoord.y - .5) * 2.;
       bakedAO = clamp((fract(a_texCoord.x * 16.0) - .125) / .75, 0., 1.);
     #endif
     return cc_matViewProj * vec4(worldPos, 1.0);
@@ -75,16 +79,25 @@ CCProgram club-fs %{
   #else
     in float surface;
     in float bakedAO;
+    in float hardware;
   #endif
   uniform sampler2D surfaceMap;
   uniform sampler2D studioMap;
   uniform sampler2D bedMap;
+  uniform sampler2D alloyMap;
+  uniform sampler2D finishMap;
   uniform Finish {
     vec4 tint;
     vec4 clothTint;
     vec4 frameTint;
     vec4 trimTint;
   };
+
+  vec2 roomUV(vec3 ray) {
+    vec2 p = ray.xz / dot(abs(ray), vec3(1.));
+    if (ray.y < 0.) p = (1. - abs(p.yx)) * (step(vec2(0.), p) * 2. - 1.);
+    return p * .5 + .5;
+  }
 
   // Octahedral lookup into the same room for the lacquer, inlays and polished rails.
   vec3 studio(vec3 ray) {
@@ -94,9 +107,7 @@ CCProgram club-fs %{
     float along = dot(origin, ray);
     float reach = sqrt(max(0., 1. - dot(origin, origin) + along * along)) - along;
     ray = origin + ray * reach;
-    vec2 p = ray.xz / dot(abs(ray), vec3(1.));
-    if (ray.y < 0.) p = (1. - abs(p.yx)) * (step(vec2(0.), p) * 2. - 1.);
-    return texture(studioMap, p * .5 + .5).rgb;
+    return texture(studioMap, roomUV(ray)).rgb;
   }
 
   #if BALL_SURFACE
@@ -218,6 +229,83 @@ CCProgram club-fs %{
       return (felt * fibre + fuzz) * (.15 + .85 * diffuse);
     }
 
+    // Shadow from the lip and the screw seats, evaluated on the plate rather than
+    // interpolated over its long, sparsely triangulated top face.
+    float plateContact(vec2 local, bool corner) {
+      float seat;
+      if (corner) {
+        float left = length(local - vec2(1.16, -.80));
+        float right = length(local - vec2(-.80, 1.16));
+        seat = min(min(left, right), length(local - vec2(.93)));
+      } else {
+        seat = length(vec2(local.x - 1.31, abs(local.y) - .76));
+      }
+      float rimGap = max(0., length(local) - .978);
+      float screws = .36 + .64 * smoothstep(.10, .17, seat);
+      return screws * (.41 + .59 * smoothstep(0., .082, rimGap)) * (.81 + .19 * smoothstep(0., .29, rimGap));
+    }
+
+    vec3 alloyLight(vec3 direction) {
+      vec3 encoded = texture(alloyMap, roomUV(direction)).rgb;
+      return 12. * encoded * encoded;
+    }
+
+    vec3 metalFinish(vec3 n, vec3 ray, float rim, float under) {
+      bool plate = hardware > .875;
+      bool lip = hardware > .625 && !plate;
+      bool screw = hardware > .375 && hardware < .625;
+      bool corner = abs(worldPos.z) > 6.;
+      vec2 orientation = vec2(sign(worldPos.x), corner ? sign(worldPos.z) : 1.);
+      vec2 local = worldPos.xz * orientation - vec2(5.93, corner ? 11.93 : 0.);
+      // Wrap the grain horizontally around the casting. The top has its own lay,
+      // blended across the bevel rather than switching projection at a hard angle.
+      float top = smoothstep(.38, .93, n.y);
+      float along = local.x - local.y;
+      vec2 sideUV = vec2(along * .61, worldPos.y * 1.29);
+      vec2 topUV = vec2(along * .49, (local.x + local.y) * .82);
+      vec3 grain = mix(texture(finishMap, sideUV).rgb, texture(finishMap, topUV).rgb, top) - .5;
+      float bevel = smoothstep(.08, .39, n.y) * (1. - smoothstep(.78, .99, n.y));
+      float satin = plate ? 1. - .75 * bevel : (lip || screw ? .14 : .5);
+      float roughness = .055 + satin * (.22 + .11 * grain.b);
+      vec3 tangent = normalize(mix(vec3(0., 1., 0.), vec3(orientation.x, 0., orientation.y), top));
+      vec3 brush = tangent - n * dot(tangent, n);
+      vec3 origin3 = vec3(local.x * orientation.x, worldPos.y, local.y * orientation.y);
+      vec3 probe = ray + origin3 * (hardware > .25 ? .113 : .026);
+      probe += brush * (grain.r * .097 + grain.g * .095) * satin * mix(.35, 1., top);
+      vec3 spread = brush * roughness * .69;
+      vec3 light = .46 * alloyLight(probe) + .27 * (alloyLight(probe + spread) + alloyLight(probe - spread));
+      // Use the selected trim as the conductor tint. The silhouette approaches a
+      // neutral reflection while the bronze backing remains much darker than the lip.
+      vec3 f0 = trimTint.rgb * mix(trimTint.rgb, vec3(1.), .21);
+      if (surface > 6.5) f0 = vec3(.018,.024,.032);
+      else if (surface > 5.5) f0 *= vec3(.41,.30,.24);
+      else if (surface > 4.5) f0 = mix(f0, vec3(1.), .092);
+      float grazing = surface > 6.5 ? .082 : .53;
+      vec3 fresnel = mix(f0, vec3(1.), rim * grazing);
+      vec3 ceiling = vec3(.52,.51,.49) * max(0., n.y);
+      float specular = surface > 6.5 ? .23 : .87;
+      if (plate) specular = mix(.47, .45, top) + .71 * bevel;
+      vec3 energy = fresnel * (light * specular + ceiling * (.38 + satin * .59) + .039);
+      float contact = 1. - .8 * bakedAO;
+      if (plate) {
+        contact = mix(contact, plateContact(local, corner), top);
+        // The underside sees the dark apron. A broad, low kick brightens the shoulder.
+        float shoulder = smoothstep(-.55, .275, worldPos.y);
+        energy *= mix(.62 + .5 * shoulder, 1., top);
+        // Polishing exposes a brighter fillet between the two brushed faces.
+        float edgeLight = smoothstep(.23, .92, ray.y);
+        energy += bevel * (.126 + 1.32 * edgeLight) * mix(f0, vec3(1.), .37);
+        float reveal = 1. - smoothstep(.011, .027, abs(worldPos.y + .572));
+        contact *= 1. - .76 * reveal;
+      }
+      energy *= 1. + satin * (.31 * grain.r + .75 * grain.g + .17 * grain.b);
+      if (lip) contact *= .14 + .86 * smoothstep(-.42, .24, worldPos.y);
+      // The return tube below the leather is shielded from the ceiling lights.
+      if (worldPos.y < -.5 && dot(local, local) < .68) contact *= .08;
+      energy *= contact * contact * under;
+      return sqrt(energy / (energy + .81));
+    }
+
     vec3 tableFinish(vec3 n, vec3 ray, float rim) {
       float key = max(dot(n, normalize(vec3(-.5, 1., .3))), 0.);
       if (surface < 1.5) return baize(n, key, rim);
@@ -226,10 +314,11 @@ CCProgram club-fs %{
         return vec3(.63,.417,.23) * stitch * (1. - bakedAO) * smoothstep(-.5, .29, worldPos.y);
       }
       if (surface > 8.5) return vec3(.009,.008,.012);
+      float under = .24 + .76 * smoothstep(-4.7, .15, worldPos.y);
+      if (surface > 3.5 && surface < 7.5) return metalFinish(n, ray, rim, under);
       float up = max(n.y, 0.);
       vec3 room = studio(ray);
       float sky = smoothstep(-.27, .84, ray.y);
-      float under = .24 + .76 * smoothstep(-4.7, .15, worldPos.y);
       float access = (1. - .74 * bakedAO) * under;
       if (surface < 3.5) {
         bool endRail = surface > 2.5 || (abs(worldPos.z) > 12.3 && abs(worldPos.x) < 5.);
@@ -251,22 +340,10 @@ CCProgram club-fs %{
         return walnut * under + coat * varnish * access;
       }
       vec2 detailUV = vec2(worldPos.x + worldPos.z * .27, worldPos.y + worldPos.z);
-      if (surface > 7.5) {
-        float pebble = texture(surfaceMap, detailUV * .213).g;
-        vec3 leather = vec3(.085,.062,.049) * (.32 + .53 * up + .38 * key + .25 * pebble);
-        float depth = .12 + .88 * smoothstep(-.84, .32, worldPos.y);
-        return (leather + room * (.085 + .14 * rim)) * access * depth;
-      }
-      vec2 brushUV = abs(n.z) > .7 ? worldPos.yx : detailUV;
-      float brush = texture(surfaceMap, brushUV * vec2(.85,.034)).r;
-      vec3 alloy = trimTint.rgb;
-      if (surface > 6.5) alloy = vec3(.118,.135,.139);
-      else if (surface > 5.5) alloy *= .48;
-      else if (surface > 4.5) alloy = mix(alloy, vec3(1.), .29);
-      float shine = .125 + .24 * up + .185 * key + .287 * sky + .121 * (brush - .5);
-      vec3 reflection = mix(alloy, vec3(1.,.966,.88), .26 + .45 * rim) * room;
-      vec3 metal = alloy * shine + reflection * .98 + vec3(.14,.116,.092) * rim;
-      return (metal / (1. + .64 * max(metal - .87, vec3(0.)))) * access;
+      float pebble = texture(surfaceMap, detailUV * .213).g;
+      vec3 leather = vec3(.085,.062,.049) * (.32 + .53 * up + .38 * key + .25 * pebble);
+      float depth = .12 + .88 * smoothstep(-.84, .32, worldPos.y);
+      return (leather + room * (.085 + .14 * rim)) * access * depth;
     }
   #endif
 

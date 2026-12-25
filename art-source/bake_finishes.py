@@ -137,6 +137,61 @@ def studio():
     pixels(room).save(assets / 'Studio.jpg', quality=95, subsampling=0)
 
 
+def metal_finishes():
+    # Separate from the wood. R = brushed slopes, G = fine pitting, B = polish variation.
+    u, v = grid(256)
+    skew = v + .0015 * noise(u, v, 3, 5)
+    brush = .52 + .19 * noise(u, skew, 7, 219) + .17 * noise(u, skew, 21, 112)
+    brush += .075 * noise(u, skew, 3, 64)
+    pits = rng.normal(.5, .158, u.shape)
+    polish = .5 + .156 * noise(u, v, 12, 19) + .086 * noise(u, v, 48, 69)
+    pixels(np.dstack((brush, pits, polish))).save(assets / 'Finish.jpg', quality=93, subsampling=0)
+
+    # Reflection probe for the corner fittings. Keep a dark interval between each
+    # softbox and its opposing bounce card. Store sqrt(radiance / 12) to retain whites.
+    u, v = grid(512)
+    x, z = 2 * u - 1, 2 * v - 1
+    y = 1 - np.abs(x) - np.abs(z)
+    fold = np.maximum(-y, 0)
+    x -= np.sign(x) * fold
+    z -= np.sign(z) * fold
+    direction = np.dstack((x, y, z))
+    direction /= np.linalg.norm(direction, axis=2, keepdims=True)
+    x, y, z = direction.transpose(2, 0, 1)
+    elevation = np.maximum(0, y)
+    light = np.array([.035, .034, .038]) + elevation[:, :, None] * [.26, .30, .39]
+    light += np.exp(-((y + .07) / .045) ** 2)[:, :, None] * [.49, .33, .17]
+
+    def card(normal, width, height, softness, intensity):
+        axis = np.array(normal) / np.linalg.norm(normal)
+        right = np.cross([0, 1, 0], axis)
+        right /= np.linalg.norm(right)
+        down = np.cross(right, axis)
+        depth = np.maximum(.001, direction @ axis)
+        dx = np.abs(direction @ right) / depth - width
+        dy = np.abs(direction @ down) / depth - height
+        feather = np.clip(.5 - np.maximum(dx, dy) / softness, 0, 1)
+        light[:] += (feather * feather * (3 - 2 * feather))[:, :, None] * intensity
+
+    card((-.84, .61, -1), .235, .46, .53, (6.7, 6.43, 5.81))
+    card((-.19, .46, -1), .24, .44, .4, (.61, .67, .78))
+    card((.17, .98, -1), .097, .38, .25, (2.81, 3.03, 3.4))
+    card((.76, .76, -.64), .54, .35, .49, (2.05, 2.28, 2.62))
+    card((0, .28, 1), .85, .088, .12, (4.5, 4.21, 3.75))
+    card((-.64, .79, .63), .25, .52, .26, (2.1, 2., 1.81))
+    card((1, .19, -.08), .085, .47, .14, (6.9, 7.3, 8.5))
+    card((-1, .2, .04), .07, .39, .11, (6.7, 6.15, 5.48))
+    # Low, elongated bounce sources read along the vertical, curved apron.
+    card((-.61, -.36, 1), .154, .58, .26, (2.2, 1.96, 1.6))
+    card((-.13, -.58, 1), .19, .55, .29, (.42, .42, .48))
+    card((.51, -.36, 1), .086, .81, .163, (5.18, 5.8, 6.7))
+    card((1, -.7, .28), .52, .36, .37, (.6, .64, .7))
+    card((1, -.45, -.62), .185, .92, .25, (2.55, 2.19, 1.71))
+    card((-.22, -.5, -1), .55, .21, .36, (.52, .54, .62))
+    card((-1, -.54, .46), .32, .54, .43, (1.1, 1.23, 1.58))
+    pixels(np.sqrt(light / 12)).save(assets / 'Alloy.jpg', quality=96, subsampling=0)
+
+
 def contact_shadow():
     u, v = grid(128)
     x, z = (u - .5) * 2.55, (v - .5) * 2.55
@@ -156,3 +211,4 @@ if __name__ == '__main__':
     studio()
     contact_shadow()
     club_floor()
+    metal_finishes()

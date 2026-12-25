@@ -12,6 +12,38 @@ bpy.ops.wm.open_mainfile(filepath=str(project / 'art-source/Royal.blend'))
 materials = ['Tour cloth', 'Cushion', 'Wood long', 'Wood short', 'Champagne',
              'Highlights', 'Bronze', 'Gunmetal', 'Pebble leather', 'Void', 'Thread']
 scene = bpy.context.scene
+# Cut the slot into the head instead of laying a black rectangle on its face.
+# Each matching pair shares a centre in the fittings collection.
+fittings = list(scene.collection.children)[2]
+slots = {tuple(o.location.xy): o for o in fittings.objects if o.data.materials[0].name == 'Gunmetal'}
+for obj in fittings.objects:
+    if obj.data.materials[0].name != 'Highlights' or tuple(obj.location.xy) not in slots:
+        continue
+    cutter = slots[tuple(obj.location.xy)]
+    obj.location.z = .301
+    cutter.location.z = .323
+    cutter.scale.z = 3.6
+    cutter.rotation_euler.z += .54 * sin(obj.location.x * 17 + obj.location.y * 3)
+    for modifier in list(cutter.modifiers):
+        cutter.modifiers.remove(modifier)
+    slot = obj.modifiers.new('Recessed driver slot', 'BOOLEAN')
+    slot.operation = 'DIFFERENCE'
+    slot.object = cutter
+    obj.modifiers.move(len(obj.modifiers) - 1, 0)
+
+
+# Chamfer both shoulders of a shallow turned groove in the lower edge of the casting.
+def cut_reveal(bm):
+    for level in (-.603, -.588, -.556, -.541):
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:],
+                               plane_co=(0, 0, level), plane_no=(0, 0, 1), dist=.00001)
+    bm.normal_update()
+    for vertex in bm.verts:
+        if -.59 < vertex.co.z < -.55:
+            vertex.co -= vertex.normal * .016
+    bm.normal_update()
+
+
 parts = []
 for collection in list(scene.collection.children)[:3]:
     for obj in collection.objects:
@@ -22,25 +54,42 @@ for collection in list(scene.collection.children)[:3]:
             continue
         if surface == 'Void':
             obj.location.z = -2.34
+        finish = .5
+        if collection == fittings:
+            if surface == 'Gunmetal':
+                continue  # The slot cutters are not display geometry.
+            if surface == 'Champagne':
+                finish = 0  # Satin casting
+            elif surface in ('Bronze', 'Highlights'):
+                finish = .25 if obj.location.z > .2 else .125  # Screw or rolled lip
         for modifier in list(obj.modifiers):
             if modifier.type == 'BEVEL':
-                if modifier.width < .016 and surface != 'Tour cloth':
+                if finish == .25:
+                    modifier.width = .005 if surface == 'Highlights' else .008
+                    modifier.segments = 1
+                elif modifier.width < .016 and surface != 'Tour cloth':
                     obj.modifiers.remove(modifier)
                 else:
                     # Preserve the rounded cushion nose and broad polished rail edges.
                     modifier.segments = 4 if modifier.width >= .045 else 2
-        parts.append((obj, materials.index(surface)))
+        parts.append((obj, materials.index(surface), finish))
 
 # Bake the pocket subtractions first. Dissolve coplanar cuts and subpixel arcs.
 deps = bpy.context.evaluated_depsgraph_get()
 positions, faces, ids = [], [], []
-for obj, surface in parts:
+hardware = {}
+for obj, surface, finish in parts:
     bm = bmesh.new()
     bm.from_mesh(obj.evaluated_get(deps).data)
     bm.transform(obj.matrix_world)
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=.00025)
     bmesh.ops.dissolve_limit(bm, angle_limit=radians(1.0), verts=bm.verts[:], edges=bm.edges[:])
-    if surface in (4, 5, 6, 8, 9) and len(bm.verts) > 90:
+    if finish == 0:
+        cut_reveal(bm)
+    elif finish == .25:
+        # These fasteners span only a few pixels in play. Merge short arcs but keep the slot.
+        bmesh.ops.dissolve_limit(bm, angle_limit=radians(11), verts=bm.verts[:], edges=bm.edges[:])
+    elif finish == .5 and surface in (4, 5, 6, 8, 9) and len(bm.verts) > 90:
         bmesh.ops.dissolve_limit(bm, angle_limit=radians(4.5), verts=bm.verts[:], edges=bm.edges[:])
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
     # Bottom faces cannot be seen from the rail-height-limited orbit.
@@ -54,6 +103,8 @@ for obj, surface in parts:
     positions.extend(tuple(v.co) for v in bm.verts)
     for face in bm.faces:
         faces.append(tuple(offset+v.index for v in face.verts))
+        if finish != .5:
+            hardware[len(ids)] = finish
         ids.append(surface)
     bm.free()
 
@@ -135,6 +186,26 @@ weighted.weight = 35
 bpy.ops.object.modifier_apply(modifier=weighted.name)
 mesh = table.data
 
+# A continuous lathed profile prevents the lip from reflecting each triangle as a
+# separate facet. The two sloping ends keep the normals of the leather transition.
+custom = [loop.vector.copy() for loop in mesh.corner_normals]
+for i, finish in hardware.items():
+    if finish != .125 or ids[i] != 5:
+        continue
+    for index in mesh.polygons[i].loop_indices:
+        x, y, z = mesh.vertices[mesh.loops[index].vertex_index].co
+        if z < .276:
+            continue
+        cx = 5.93 if x > 0 else -5.93
+        cy = 0 if abs(y) < 6 else (11.93 if y > 0 else -11.93)
+        radial = Vector((x - cx, y - cy, 0))
+        slope = radial.length - .94
+        normal = radial.normalized() * slope
+        normal.z = max(.001, z - .315)
+        custom[index] = normal.normalized()
+mesh.normals_split_custom_set(custom)
+mesh.update()
+
 # Cosine-weighted, short-range AO for screw seats, inlays, pocket rings and seams.
 # The large felt polygons get a continuous cushion shadow in the shader instead.
 bvh = BVHTree.FromPolygons(positions, faces, all_triangles=True)
@@ -213,7 +284,8 @@ for poly, surface in zip(mesh.polygons, ids):
         if key not in baked:
             baked[key] = 0 if surface in (0, 9) else occlusion(mesh.vertices[vertex].co, normal)
         # U carries the material index and fractional AO. Independent of V flips on import.
-        uv.data[index].uv = ((surface + .125 + .75 * baked[key]) / 16, .5)
+        # The shader reads distance from the V midpoint so V flips preserve the finish.
+        uv.data[index].uv = ((surface + .125 + .75 * baked[key]) / 16, hardware.get(poly.index, .5))
 
 bpy.ops.export_scene.gltf(filepath=str(project/'assets/resources/Table.glb'),
                           use_selection=True, export_format='GLB', export_materials='NONE',
